@@ -13,7 +13,7 @@ try {
 }
 
 // Allowlist awalan rute yang sah dalam aplikasi
-const ALLOWED_ROUTE_PREFIXES = ['/praktikan/', '/asprak/'];
+const ALLOWED_ROUTE_PREFIXES = ['/praktikan/', '/asprak/', '/aslab/'];
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 
 let pendingNavigationScreen: string | null = null;
@@ -28,8 +28,9 @@ export function isRouteAllowed(screen: string, role: UserRole | null): boolean {
   if (!screen || typeof screen !== 'string') return false;
   if (screen.includes('..')) return false;
   if (!ALLOWED_ROUTE_PREFIXES.some((prefix) => screen.startsWith(prefix))) return false;
-  if (role === 'praktikan' && screen.startsWith('/asprak/')) return false;
-  if (role === 'asprak' && screen.startsWith('/praktikan/')) return false;
+  if (role === 'praktikan' && (screen.startsWith('/asprak/') || screen.startsWith('/aslab/'))) return false;
+  if (role === 'asprak' && (screen.startsWith('/praktikan/') || screen.startsWith('/aslab/'))) return false;
+  if (role === 'aslab' && (screen.startsWith('/praktikan/') || screen.startsWith('/asprak/'))) return false;
   return true;
 }
 

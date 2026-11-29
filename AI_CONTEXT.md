@@ -255,6 +255,13 @@ Implemented in `src/services/mock/index.ts`; replicate them in any new adapter.
 | URL | Screen | Module |
 |---|---|---|
 | `/` | Role picker | shared |
+| `/aslab/dashboard` | Dashboard keberlangsungan lab & riwayat denda (`SRS-08`, `SRS-09`) | Aslab |
+| `/aslab/lab` | Daftar lab & akses bulk/transfer (`SRS-02`) | Aslab |
+| `/aslab/lab/:id` | Edit lab, radius, grace period & denda (`SRS-02`) | Aslab |
+| `/aslab/lab/bulk-lab` | Bulk/single insert laboratorium per mata kuliah (`SRS-04`, `SRS-06`) | Aslab |
+| `/aslab/lab/bulk-praktikan` | Bulk/single insert praktikan per lab (`SRS-05`, `SRS-06`) | Aslab |
+| `/aslab/lab/bulk-asprak` | Bulk/single insert asprak per lab (`SRS-05`, `SRS-06`) | Aslab |
+| `/aslab/lab/transfer` | Transfer praktikan & asprak antar-lab (`SRS-07`) | Aslab |
 | `/asprak` | Jadwal (tabs root) | Asprak |
 | `/asprak/kelas` | Daftar kelas | Asprak |
 | `/asprak/kelas/baru` | Kelas baru | Asprak |

@@ -1,6 +1,6 @@
 import type { User } from '@react-native-firebase/auth';
 
-export type UserRole = 'asprak' | 'praktikan';
+export type UserRole = 'aslab' | 'asprak' | 'praktikan';
 
 export interface UserProfile {
   uid: string;
