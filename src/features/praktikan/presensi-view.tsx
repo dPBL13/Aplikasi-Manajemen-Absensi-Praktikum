@@ -157,9 +157,7 @@ export function PresensiView({ sessionId, onBack }: PresensiViewProps) {
     setBusy(true);
     setFeedback(null);
 
-    const checkInFn = dataService.checkInWithLocation ?? (async () => dataService.checkIn(session.id, me.id));
-
-    const result = await checkInFn({
+    const result = await dataService.checkInWithLocation({
       sessionId: session.id,
       participantId: me.id,
       nim: me.nim,

@@ -197,13 +197,11 @@ describe('Attendance Guard (evaluateAttendanceGuard)', () => {
 
 describe('Mock DataService checkInWithLocation Integration', () => {
   it('berhasil memanggil mockDataService.checkInWithLocation jika di dalam lab', async () => {
-    if (mockDataService.checkInWithLocation) {
-      const res = await mockDataService.checkInWithLocation({
-        sessionId: 'ses-mobile-2',
-        participantId: 'p1',
-        userCoordinates: { ...INSIDE_COORD, isMocked: false },
-      });
-      expect(res.ok).toBe(true);
-    }
+    const res = await mockDataService.checkInWithLocation({
+      sessionId: 'ses-mobile-2',
+      participantId: 'p1',
+      userCoordinates: { ...INSIDE_COORD, isMocked: false },
+    });
+    expect(res.ok).toBe(true);
   });
 });
