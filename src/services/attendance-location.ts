@@ -6,7 +6,7 @@ import type {
   PracticumSession,
   SessionParticipant,
 } from '@/types/domain';
-import { validateGeofence } from './mock/geofence-stub';
+import { validateGeofence, type DeviceLocationLike } from './geofence-calculator';
 import type { MutationResult } from './types';
 
 export interface CheckInLocationInput {
@@ -81,7 +81,16 @@ export function validateCheckInLocation(
   const radius = session.radius ?? lab.radius ?? 50;
 
   // BR-02: Kalkulasi Haversine & Validasi Radius Geofencing
-  const geofenceResult = validateGeofence(input.userCoordinates, targetLabCoord, radius);
+  const deviceLocation: DeviceLocationLike = {
+    coords: {
+      latitude: input.userCoordinates.latitude,
+      longitude: input.userCoordinates.longitude,
+      accuracy: input.userCoordinates.accuracy ?? undefined,
+    },
+    mocked: input.userCoordinates.isMocked ?? undefined,
+  };
+
+  const geofenceResult = validateGeofence(deviceLocation, targetLabCoord, radius);
 
   if (!geofenceResult.isWithinRadius) {
     const diff = Math.round(geofenceResult.distanceMeters - radius);

@@ -23,6 +23,20 @@ export default function AsprakSessionQrScreen() {
   const theme = useTheme();
 
   const session = findSession(data, id);
+  const qrSecret = session ? session.qrCodeSecret || `sec_${session.id}` : '';
+  const qrPayload = React.useMemo(
+    () =>
+      session
+        ? JSON.stringify({
+            sessionId: session.id,
+            secret: qrSecret,
+            courseName: session.courseName,
+            classGroup: session.classGroup,
+            room: session.room,
+          })
+        : '',
+    [session, qrSecret],
+  );
 
   if (!session) {
     return (
@@ -36,19 +50,6 @@ export default function AsprakSessionQrScreen() {
       </ScreenScroll>
     );
   }
-
-  const qrSecret = session.qrCodeSecret || `sec_${session.id}`;
-  const qrPayload = React.useMemo(
-    () =>
-      JSON.stringify({
-        sessionId: session.id,
-        secret: qrSecret,
-        courseName: session.courseName,
-        classGroup: session.classGroup,
-        room: session.room,
-      }),
-    [session.id, qrSecret, session.courseName, session.classGroup, session.room],
-  );
 
   return (
     <ScreenScroll>

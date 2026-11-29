@@ -1,143 +1,219 @@
-/**
- * Script Uji Otomatis & Verifikasi Alur Notifikasi SIPRAK (YG-08)
- */
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 
-jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), replace: jest.fn() },
-}));
-
-import { parseNotificationContent } from '../services/notification';
+import { devicePermissionService, mapPermissionResponse } from '@/services/device-permission';
 import {
-  detectSessionOpened,
-  buildSessionOpenedPayload,
-  resolveSessionRecipientNims,
-} from '../services/triggers/session-triggers';
+  extractNotificationContent,
+  notificationService,
+  parseNotificationContent,
+} from '@/services/notification';
 import {
-  detectScheduleChanged,
+  buildPermitDecisionPayload,
   buildScheduleChangedPayload,
   detectPermitDecision,
-  buildPermitDecisionPayload,
-} from '../services/triggers/schedule-permit-triggers';
-import { isRouteAllowed } from '../utils/notification-deep-link';
-import type { PracticumSession, Permit } from '../types/domain';
+  detectScheduleChanged,
+} from '@/services/triggers/schedule-permit-triggers';
+import {
+  PRESENSI_ROUTE,
+  buildSessionOpenedPayload,
+  detectSessionOpened,
+  resolveSessionRecipientNims,
+} from '@/services/triggers/session-triggers';
+import type { Permit, PracticumSession } from '@/types/domain';
+import {
+  consumePendingNavigation,
+  handleNotificationRoute,
+  isRouteAllowed,
+  safeSessionRoute,
+} from '@/utils/notification-deep-link';
 
-describe('Notification Flow and Triggers (YG-08)', () => {
-  it('runs all logic tests and assertions successfully', () => {
-    let passed = 0;
-    let failed = 0;
+jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-notifications', () => ({
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+}));
+jest.mock('expo-location', () => ({}));
+jest.mock('expo-camera', () => ({}));
+jest.mock('@/services/notification', () => ({
+  ...jest.requireActual<typeof import('@/services/notification')>('@/services/notification'),
+  notificationService: { initialize: jest.fn(async () => ({ ok: true })) },
+}));
 
-    function assert(condition: boolean, testName: string) {
-      if (condition) {
-        passed++;
-      } else {
-        console.error(`✖ FAIL: ${testName}`);
-        failed++;
-      }
-    }
+const baseSession: PracticumSession = {
+  id: 'sess-1',
+  classId: 'cls-1',
+  courseName: 'Praktikum Mobile',
+  classGroup: 'Kelas A',
+  room: 'Lab Komputer 3',
+  dayLabel: 'Senin',
+  dateLabel: '24 November 2026',
+  startTime: '08:00',
+  endTime: '10:00',
+  asprakName: 'Johan',
+  status: 'belum-dibuka',
+  participants: [
+    { id: 'p1', classId: 'cls-1', name: 'Budi', nim: '24060120120001' },
+    { id: 'p2', classId: 'cls-1', name: 'Siti', nim: '24060120120002' },
+    { id: 'p3', classId: 'cls-1', name: 'Dobel', nim: '24060120120002' },
+  ],
+};
+const openedSession: PracticumSession = { ...baseSession, status: 'berlangsung' };
 
-    // 1. Uji parseNotificationContent
-    const rawNotificationContent = {
-      title: 'SIPRAK Informatika Undip',
-      body: 'Sesi praktikum telah dibuka',
-      data: {
-        type: 'SESSION_OPENED',
-        sessionId: 'session-123',
-        screen: '/praktikan/session/session-123',
-        params: JSON.stringify({ sessionId: 'session-123' }),
-      },
-    };
-    const parsed = parseNotificationContent(rawNotificationContent);
-    assert(parsed !== null, 'parseNotificationContent berhasil mem-parse');
-    assert(parsed?.data.type === 'SESSION_OPENED', 'parseNotificationContent memetakan type');
-    assert(parsed?.data.sessionId === 'session-123', 'parseNotificationContent memetakan sessionId');
-    assert(parsed?.data.screen === '/praktikan/session/session-123', 'parseNotificationContent memetakan screen');
-    assert(parsed?.data.params?.sessionId === 'session-123', 'parseNotificationContent mem-parse params');
+const basePermit: Permit = {
+  id: 'prm-1',
+  sessionId: 'sess-1',
+  classId: 'cls-1',
+  participantId: 'p1',
+  participantName: 'Budi',
+  nim: '24060120120001',
+  courseName: 'Praktikum Mobile',
+  reason: 'Sakit flu',
+  submittedAt: '2026-11-24T07:00:00.000Z',
+  aiCategory: 'sakit',
+  aiConfidence: 0.95,
+  status: 'menunggu',
+};
 
-    const invalidContent = { title: 'Test', data: { type: 'UNKNOWN_TYPE', screen: '/unknown' } };
-    assert(parseNotificationContent(invalidContent) === null, 'parseNotificationContent menolak tipe asing');
+beforeEach(() => {
+  jest.clearAllMocks();
+});
 
-    // 2. Uji detectSessionOpened & buildSessionOpenedPayload
-    const prevSession: PracticumSession = {
-      id: 'session-1',
-      classId: 'class-1',
-      courseName: 'Struktur Data',
-      classGroup: 'Kelas A',
-      room: 'Lab Komputer 3',
-      dayLabel: 'Senin',
-      dateLabel: '2026-03-30',
-      startTime: '08:00',
-      endTime: '10:00',
-      asprakName: 'Budi',
-      status: 'belum-dibuka',
-      participants: [
-        { id: 'p1', classId: 'class-1', name: 'Mhs 1', nim: '24060122120001' },
-        { id: 'p2', classId: 'class-1', name: 'Mhs 2', nim: '24060122120002' },
-      ],
-    };
-    const nextSessionOpened: PracticumSession = {
-      ...prevSession,
-      status: 'berlangsung',
-      openedAt: '08:05',
-    };
-    assert(detectSessionOpened(prevSession, nextSessionOpened) === true, 'detectSessionOpened mendeteksi transisi belum-dibuka -> berlangsung');
-    assert(detectSessionOpened(nextSessionOpened, nextSessionOpened) === false, 'detectSessionOpened mengabaikan sesi yang sudah berlangsung');
+describe('parseNotificationContent & extractNotificationContent', () => {
+  const raw = {
+    title: 'SIPRAK Informatika Undip',
+    body: 'Sesi dibuka',
+    data: {
+      type: 'SESSION_OPENED',
+      sessionId: 'sess-1',
+      screen: '/praktikan/presensi/sess-1',
+      params: JSON.stringify({ sessionId: 'sess-1' }),
+    },
+  };
 
-    const sessionPayload = buildSessionOpenedPayload(nextSessionOpened);
-    assert(sessionPayload.data.type === 'SESSION_OPENED', 'buildSessionOpenedPayload type benar');
-    assert(sessionPayload.body.includes('Lab Komputer 3'), 'buildSessionOpenedPayload mencantumkan ruangan laboratorium');
+  it('mem-parse payload SIPRAK dan mendeserialisasi params JSON', () => {
+    const parsed = parseNotificationContent(raw);
+    expect(parsed?.data.type).toBe('SESSION_OPENED');
+    expect(parsed?.data.params?.sessionId).toBe('sess-1');
+  });
 
-    // 3. Uji resolveSessionRecipientNims
-    const recipientNims = resolveSessionRecipientNims(prevSession);
-    assert(recipientNims.length === 2, 'resolveSessionRecipientNims menghasilkan 2 penerima');
-    assert(recipientNims.includes('24060122120001'), 'resolveSessionRecipientNims mencakup NIM mahasiswa 1');
-    assert(recipientNims.includes('24060122120002'), 'resolveSessionRecipientNims mencakup NIM mahasiswa 2');
+  it('menolak notifikasi yang bukan milik SIPRAK', () => {
+    expect(parseNotificationContent({ title: 'x', body: 'y', data: { foo: 'bar' } })).toBeNull();
+  });
 
-    // 4. Uji detectScheduleChanged & buildScheduleChangedPayload
-    const sessionRescheduled: PracticumSession = {
-      ...prevSession,
-      startTime: '09:00',
-      endTime: '11:00',
-      room: 'Lab Komputer 1',
-    };
-    assert(detectScheduleChanged(prevSession, sessionRescheduled) === true, 'detectScheduleChanged mendeteksi perubahan jam dan ruangan');
-    assert(detectScheduleChanged(prevSession, prevSession) === false, 'detectScheduleChanged tidak mendeteksi sesi yang tidak berubah');
+  it('membaca data dari trigger.remoteMessage bila content.data kosong', () => {
+    const content = extractNotificationContent({
+      content: { title: null, body: null, data: {} },
+      trigger: { remoteMessage: { data: raw.data, notification: { title: 'T', body: 'B' } } },
+    });
+    expect(content.data).toEqual(raw.data);
+    expect(content.title).toBe('T');
+    expect(parseNotificationContent(content)?.data.screen).toBe('/praktikan/presensi/sess-1');
+  });
+});
 
-    const schedulePayload = buildScheduleChangedPayload(sessionRescheduled);
-    assert(schedulePayload.data.type === 'SCHEDULE_CHANGED', 'buildScheduleChangedPayload type benar');
+describe('trigger sesi (YG-04)', () => {
+  it('mendeteksi belum-dibuka -> berlangsung saja', () => {
+    expect(detectSessionOpened(baseSession, openedSession)).toBe(true);
+    expect(detectSessionOpened(openedSession, openedSession)).toBe(false);
+    expect(detectSessionOpened(undefined, openedSession)).toBe(false);
+  });
 
-    // 5. Uji detectPermitDecision & buildPermitDecisionPayload
-    const prevPermit: Permit = {
-      id: 'permit-1',
-      sessionId: 'session-1',
-      classId: 'class-1',
-      participantId: 'p1',
-      participantName: 'Mhs 1',
-      nim: '24060122120001',
-      courseName: 'Struktur Data',
-      reason: 'Sakit tipes',
-      submittedAt: '2026-03-30T07:00:00Z',
-      aiCategory: 'sakit',
-      aiConfidence: 0.95,
-      status: 'menunggu',
-    };
-    const nextPermitAccepted: Permit = {
-      ...prevPermit,
-      status: 'diterima',
-    };
-    assert(detectPermitDecision(prevPermit, nextPermitAccepted) === true, 'detectPermitDecision mendeteksi perubahan menunggu -> diterima');
-    assert(detectPermitDecision(nextPermitAccepted, nextPermitAccepted) === false, 'detectPermitDecision tidak mendeteksi izin yang sudah diputuskan');
+  it('payload memuat teks FR-32 dan rute presensi', () => {
+    const payload = buildSessionOpenedPayload(openedSession);
+    expect(payload.body).toBe(
+      'Sesi Praktikum Telah Dibuka: Praktikum Mobile (Kelas A). Segera lakukan presensi di Lab Komputer 3!',
+    );
+    expect(payload.data.screen).toBe(`${PRESENSI_ROUTE}/sess-1`);
+  });
 
-    const permitPayload = buildPermitDecisionPayload(nextPermitAccepted);
-    assert(permitPayload.data.type === 'PERMIT_DECISION', 'buildPermitDecisionPayload type benar');
-    assert(permitPayload.body.includes('Diterima'), 'buildPermitDecisionPayload menyebut status Diterima');
+  it('penerima = NIM unik peserta kelas (BR-07)', () => {
+    expect(resolveSessionRecipientNims(openedSession)).toEqual(['24060120120001', '24060120120002']);
+  });
+});
 
-    // 6. Uji isRouteAllowed
-    assert(isRouteAllowed('/praktikan/session/123', 'praktikan') === true, 'isRouteAllowed mengizinkan rute praktikan untuk role praktikan');
-    assert(isRouteAllowed('/asprak/session/123', 'praktikan') === false, 'isRouteAllowed menolak rute asprak untuk role praktikan');
-    assert(isRouteAllowed('/praktikan/session/123', 'asprak') === false, 'isRouteAllowed menolak rute praktikan untuk role asprak');
-    assert(isRouteAllowed('/hacker/inject', 'praktikan') === false, 'isRouteAllowed menolak rute asing di luar allowlist');
+describe('trigger jadwal & izin (YG-05)', () => {
+  it('mendeteksi perubahan jadwal, mengabaikan sesi baru dan tanpa perubahan', () => {
+    expect(detectScheduleChanged(baseSession, { ...baseSession, startTime: '09:00' })).toBe(true);
+    expect(detectScheduleChanged(baseSession, { ...baseSession, room: 'Lab 5' })).toBe(true);
+    expect(detectScheduleChanged(baseSession, baseSession)).toBe(false);
+    expect(detectScheduleChanged(undefined, baseSession)).toBe(false);
+  });
 
-    expect(failed).toBe(0);
-    expect(passed).toBeGreaterThan(0);
+  it('payload jadwal mengarah ke detail sesi', () => {
+    const payload = buildScheduleChangedPayload(baseSession);
+    expect(payload.data.type).toBe('SCHEDULE_CHANGED');
+    expect(payload.data.screen).toBe('/praktikan/session/sess-1');
+  });
+
+  it('mendeteksi keputusan izin menunggu -> diterima/ditolak saja', () => {
+    expect(detectPermitDecision(basePermit, { ...basePermit, status: 'diterima' })).toBe(true);
+    expect(detectPermitDecision(basePermit, { ...basePermit, status: 'ditolak' })).toBe(true);
+    expect(detectPermitDecision({ ...basePermit, status: 'diterima' }, { ...basePermit, status: 'diterima' })).toBe(false);
+    expect(detectPermitDecision(undefined, basePermit)).toBe(false);
+  });
+
+  it('payload izin menyebut status dan mengarah ke riwayat', () => {
+    const payload = buildPermitDecisionPayload({ ...basePermit, status: 'ditolak' });
+    expect(payload.body).toContain('Ditolak');
+    expect(payload.data.screen).toBe('/praktikan/riwayat');
+    expect(payload.data.permitId).toBe('prm-1');
+  });
+});
+
+describe('deep link (YG-07)', () => {
+  it('allow-list dan pemisahan role', () => {
+    expect(isRouteAllowed('/praktikan/session/1', 'praktikan')).toBe(true);
+    expect(isRouteAllowed('/asprak/session/1', 'praktikan')).toBe(false);
+    expect(isRouteAllowed('/praktikan/session/1', 'asprak')).toBe(false);
+    expect(isRouteAllowed('/hacker/inject', 'praktikan')).toBe(false);
+    expect(isRouteAllowed('/praktikan/../asprak/x', 'praktikan')).toBe(false);
+  });
+
+  it('safeSessionRoute menolak id berbahaya', () => {
+    expect(safeSessionRoute('abc_123-X')).toBe('/praktikan/session/abc_123-X');
+    expect(safeSessionRoute('../asprak')).toBeNull();
+    expect(safeSessionRoute(undefined)).toBeNull();
+  });
+
+  it('menyimpan rute saat role belum siap, lalu menjalankannya setelah login', () => {
+    const payload = buildSessionOpenedPayload(openedSession);
+    expect(handleNotificationRoute(payload, null)).toBe(false);
+    expect(router.push).not.toHaveBeenCalled();
+
+    consumePendingNavigation('praktikan');
+    expect(router.push).toHaveBeenCalledWith(payload.data.screen);
+  });
+
+  it('rute dari luar allow-list memakai fallback detail sesi', () => {
+    const payload = buildSessionOpenedPayload(openedSession);
+    payload.data.screen = '/hacker/inject';
+    expect(handleNotificationRoute(payload, 'praktikan')).toBe(true);
+    expect(router.push).toHaveBeenCalledWith('/praktikan/session/sess-1');
+  });
+});
+
+describe('izin perangkat (YG-02)', () => {
+  it('memetakan respons izin ke PermissionState', () => {
+    expect(mapPermissionResponse({ status: 'granted', granted: true, canAskAgain: true })).toBe('granted');
+    expect(mapPermissionResponse({ status: 'undetermined', granted: false, canAskAgain: true })).toBe('undetermined');
+    expect(mapPermissionResponse({ status: 'denied', granted: false, canAskAgain: true })).toBe('denied');
+    expect(mapPermissionResponse({ status: 'denied', granted: false, canAskAgain: false })).toBe('blocked');
+  });
+
+  it('requestNotification menyiapkan kanal SEBELUM dialog izin OS', async () => {
+    jest.mocked(Notifications.requestPermissionsAsync).mockResolvedValue({
+      status: 'granted',
+      granted: true,
+      canAskAgain: true,
+      expires: 'never',
+    } as never);
+
+    const state = await devicePermissionService.requestNotification();
+
+    const initOrder = jest.mocked(notificationService.initialize).mock.invocationCallOrder[0];
+    const requestOrder = jest.mocked(Notifications.requestPermissionsAsync).mock.invocationCallOrder[0];
+    expect(state).toBe('granted');
+    expect(initOrder).toBeLessThan(requestOrder);
   });
 });

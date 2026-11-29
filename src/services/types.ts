@@ -81,7 +81,7 @@ export interface DataService {
   checkIn(sessionId: string, participantId: string): Promise<MutationResult>;
 
   // FR-28 (Sprint 3, HF-03) — presensi tervalidasi radius geofencing & metadata audit
-  checkInWithLocation?(
+  checkInWithLocation(
     input: import('./attendance-location').CheckInLocationInput,
   ): Promise<import('./attendance-location').CheckInLocationResult>;
 
