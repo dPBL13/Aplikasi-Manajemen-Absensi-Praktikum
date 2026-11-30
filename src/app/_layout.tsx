@@ -60,6 +60,7 @@ function RootNavigation() {
           contentStyle: { backgroundColor: Colors.dark.background },
         }}>
         <Stack.Screen name="index" options={{ title: 'Manajemen Absensi Praktikum' }} />
+        <Stack.Screen name="aslab" options={{ headerShown: false }} />
         <Stack.Screen name="asprak" options={{ headerShown: false }} />
         <Stack.Screen name="praktikan" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />

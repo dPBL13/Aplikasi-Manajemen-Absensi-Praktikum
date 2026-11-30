@@ -27,7 +27,12 @@ export default function RolePickerScreen() {
         <Card style={styles.authCard}>
           <View style={styles.authInfo}>
             <ThemedText type="labelSm" themeColor="onSurfaceSecondary">
-              Akun Aktif · {role === 'asprak' ? 'Asisten Praktikum' : 'Praktikan'}
+              Akun Aktif ·{' '}
+              {role === 'aslab'
+                ? 'Asisten Laboratorium'
+                : role === 'asprak'
+                  ? 'Asisten Praktikum'
+                  : 'Praktikan'}
             </ThemedText>
             <ThemedText type="displayMobile" themeColor="onSurface">
               {userProfile?.name || user.displayName || 'Pengguna'}
@@ -41,10 +46,18 @@ export default function RolePickerScreen() {
           <View style={styles.authActions}>
             <ActionButton
               label={
-                role === 'asprak' ? 'Buka Dashboard Asisten' : 'Buka Dashboard Praktikan'
+                role === 'aslab'
+                  ? 'Buka Dashboard Aslab'
+                  : role === 'asprak'
+                    ? 'Buka Dashboard Asisten'
+                    : 'Buka Dashboard Praktikan'
               }
               tone="primary"
-              onPress={() => router.replace(role === 'asprak' ? '/asprak' : '/praktikan')}
+              onPress={() =>
+                router.replace(
+                  role === 'aslab' ? '/aslab' : role === 'asprak' ? '/asprak' : '/praktikan',
+                )
+              }
             />
             <ActionButton
               label="Keluar Akun"
@@ -92,6 +105,14 @@ export default function RolePickerScreen() {
           Pilih perspektif di bawah untuk mengakses modul secara langsung.
         </ThemedText>
       </View>
+
+      <RoleCard
+        title="Asisten Laboratorium (Aslab)"
+        description="Kelola master lab, radius & grace period, bulk insert lab/anggota, transfer, dan dashboard."
+        meta="Manajemen Lab · 3 Bulk Insert · Transfer · Dashboard Keuangan"
+        actionLabel="Masuk sebagai Aslab"
+        onPress={() => router.replace('/aslab')}
+      />
 
       <RoleCard
         title="Asisten Praktikum (Asprak)"

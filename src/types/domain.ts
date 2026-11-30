@@ -209,13 +209,84 @@ export interface Laboratory {
   longitude: number;
   /** Radius geofencing dalam meter (15–200). */
   radius: number;
+  /** Sprint 4 (LL-02/LL-04) — mata kuliah utama pengampu lab. */
+  courseName?: string;
+  /** Sprint 4 (LL-02) — batas toleransi keterlambatan (menit, default 15). */
+  gracePeriodMinutes?: number;
+  /** Sprint 4 (LL-02) — nominal denda keterlambatan per kejadian (IDR, default 10000). */
+  fineAmount?: number;
   /** Kapasitas kursi/PC. */
   capacity?: number;
   description?: string;
   /** ISO date string. */
   updatedAt: string;
-  /** UID Asprak terakhir yang mengubah data. */
+  /** UID Asprak/Aslab terakhir yang mengubah data. */
   updatedBy: string;
+}
+
+/** Sprint 4 (LL-02, SRS-02) — kebijakan presensi & denda per lab/sesi. */
+export interface LabPolicy {
+  laboratoryId: string;
+  gracePeriodMinutes: number;
+  fineAmount: number;
+  radius: number;
+}
+
+/** Kontrak antarmuka yang diekspos oleh modul Lila (LL) untuk modul Hafidh (HF). */
+export interface LabPolicyProvider {
+  getSessionPolicy(laboratoryId?: string, roomName?: string): Promise<LabPolicy>;
+}
+
+/** Sprint 4 (LL-05/LL-06, SRS-05/07) — keanggotaan praktikan/asprak pada suatu lab. */
+export type LabMemberRole = 'praktikan' | 'asprak';
+
+export interface LabMember {
+  id: string;
+  laboratoryId: string;
+  role: LabMemberRole;
+  name: string;
+  nim: string;
+  email?: string;
+  courseName?: string;
+  joinedAt: string;
+}
+
+export interface LabTransferLog {
+  id: string;
+  memberId: string;
+  memberName: string;
+  nim: string;
+  role: LabMemberRole;
+  fromLabId: string;
+  toLabId: string;
+  transferredAt: string;
+  transferredBy: string;
+}
+
+/** Sprint 4 (LL-08, SRS-09) — kontrak ringkasan keuangan denda dari Yoga (YG). */
+export type FineFinancePeriod = 'day' | 'week' | 'month';
+
+export interface FineFinanceEntry {
+  id: string;
+  studentName: string;
+  nim: string;
+  courseName: string;
+  laboratoryName: string;
+  amount: number;
+  status: 'paid' | 'pending';
+  dateIso: string;
+}
+
+export interface FineSummary {
+  period: FineFinancePeriod;
+  totalCollected: number;
+  totalPending: number;
+  transactionCount: number;
+  entries: FineFinanceEntry[];
+}
+
+export interface FineSummaryProvider {
+  getLabFineHistory(period: FineFinancePeriod): Promise<FineSummary>;
 }
 
 /** Titik koordinat WGS84 (kontrak SRS §10.2). */
