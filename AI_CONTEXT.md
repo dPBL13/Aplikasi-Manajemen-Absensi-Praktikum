@@ -109,6 +109,9 @@ File: `src/types/domain.ts`. Read it — field comments are the spec. Summary:
 | `Laboratory` | `id, name, code, building, latitude, longitude, radius, capacity?, description?, updatedAt, updatedBy` | Sprint 3. Radius 15–200 m (default 50). Collection `laboratories`; **not** part of `AppData` — read via `useLaboratories()`. |
 | `GeofenceCoordinate` / `GeofenceValidationResult` | `{latitude, longitude}` / `{distanceMeters, isWithinRadius, accuracy, isMocked}` | Sprint 3 contract (SRS §10.2). |
 | `PracticumSession.laboratoryId?` | optional | Links a session to a lab (FR-31). Falls back to matching `room` text when absent. |
+| `LabTransferLog` | `id, memberId, memberName, nim, role, fromLabId, toLabId, transferredAt, transferredBy` | Sprint 4. Riwayat perpindahan anggota lab (`lab_transfers`). |
+| `FineInvoice` | `id, praktikanUid?, praktikanId, praktikanName, nim, sessionId, classId, laboratoryId?, courseName, classGroup, sessionDateLabel, attendanceId, checkInAt, lateMinutes, gracePeriodMinutes, amount, attendanceStatus, status, createdAt, updatedAt, paidAt?, lastOrderId?` | Sprint 4 (`SRS-12`, `SRS-14`). Koleksi Firestore `fines` (1 kejadian terlambat = 1 tagihan). Pembayaran tidak mengubah `attendanceStatus`. |
+| `PaymentTransaction` | `id, orderId, invoiceId, praktikanUid?, praktikanId, praktikanName, nim, sessionId, courseName, classGroup, sessionDateLabel, invoiceCreatedAt, amount, status, paymentType?, settlementTime?, failureReason?, createdAt, updatedAt` | Sprint 4 (`SRS-14`, `SRS-16`). Koleksi Firestore `payment_transactions` (diperbarui oleh webhook Midtrans terverifikasi di `notifier/`). |
 
 Enums (values are Indonesian; **never invent new ones** without updating `constants/labels.ts`, badges, and this file):
 
@@ -280,6 +283,10 @@ Implemented in `src/services/mock/index.ts`; replicate them in any new adapter.
 | `/praktikan/riwayat` | Riwayat kehadiran | Praktikan |
 | `/praktikan/session/:id` | Detail sesi + presensi | Praktikan |
 | `/praktikan/maps-tab` | Tab "Peta Lab" (layar peta yang sama dengan `/maps`) | Praktikan |
+| `/praktikan/denda-tab` | Tab "Denda" (layar daftar tagihan denda yang sama dengan `/praktikan/denda`) | Praktikan |
+| `/praktikan/denda` | Daftar tagihan denda keterlambatan praktikan (`SRS-12`, `SRS-14`) | Praktikan |
+| `/praktikan/denda/pay/:invoiceId` | Rincian & checkout Midtrans Sandbox tagihan denda (`SRS-14`) | Praktikan |
+| `/praktikan/denda/history` | Riwayat transaksi pembayaran denda persisten (`SRS-16`) | Praktikan |
 | `/praktikan/presensi/:sessionId` | Halaman presensi mandiri geofencing (FR-27) | Praktikan |
 
 Navigation notes:

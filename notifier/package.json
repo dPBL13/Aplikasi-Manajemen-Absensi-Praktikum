@@ -4,7 +4,9 @@
   "description": "Relay lokal Firestore onSnapshot ke FCM untuk SIPRAK",
   "main": "index.js",
   "scripts": {
-    "start": "tsx index.js"
+    "start": "tsx index.js",
+    "start:server": "node server.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "firebase-admin": "^13.1.0"

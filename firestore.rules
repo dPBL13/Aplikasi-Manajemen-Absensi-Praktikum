@@ -2,7 +2,6 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Fungsi pembantu untuk memeriksa autentikasi
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -11,55 +10,119 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(request.auth.uid);
     }
 
-    // `exists()` mencegah error ketika dokumen profil belum sempat dibuat
-    // (mis. registrasi baru). Tanpa guard ini, `get(...).data.role` melempar
-    // error dan seluruh aturan write ikut ditolak.
+    function hasUserProfile() {
+      return isAuthenticated() && exists(userDocPath());
+    }
+
+    function currentUserRole() {
+      return hasUserProfile() ? get(userDocPath()).data.role : null;
+    }
+
+    function currentUserNim() {
+      return hasUserProfile() ? get(userDocPath()).data.nim : null;
+    }
+
     function isAsprak() {
-      return isAuthenticated()
-        && exists(userDocPath())
-        && get(userDocPath()).data.role == 'asprak';
+      return currentUserRole() == 'asprak';
+    }
+
+    function isAslab() {
+      return currentUserRole() == 'aslab';
+    }
+
+    function isStaff() {
+      return isAsprak() || isAslab();
+    }
+
+    function isOwnerByUidOrNim(data) {
+      return isAuthenticated() && (
+        data.praktikanUid == request.auth.uid ||
+        (currentUserNim() != null && data.nim == currentUserNim())
+      );
     }
 
     // Koleksi Profil Pengguna
     match /users/{userId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.auth.uid == userId;
-      allow update: if isAuthenticated() && (request.auth.uid == userId || isAsprak());
-      allow delete: if isAsprak();
-      
+      // Cegah eskalasi role administratif `aslab` dari registrasi client mandiri.
+      allow create: if isAuthenticated()
+        && request.auth.uid == userId
+        && request.resource.data.role in ['praktikan', 'asprak'];
+      allow update: if isAuthenticated() && (
+        isAslab() ||
+        isAsprak() ||
+        (request.auth.uid == userId && request.resource.data.role == resource.data.role)
+      );
+      allow delete: if isAslab() || isAsprak();
+
       // Token FCM perangkat (BR-09): hanya pemilik akun yang boleh baca/tulis.
       match /fcmTokens/{tokenId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
       }
     }
 
-    // Koleksi Laboratorium (Sprint 3, FR-29 / JH-01)
+    // Koleksi Laboratorium (Sprint 3 & 4)
     match /laboratories/{labId} {
-      allow read: if true; // Praktikan dan Asprak dapat melihat lokasi laboratorium
-      allow write: if isAuthenticated();
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+
+    // Koleksi Keanggotaan & Transfer Laboratorium (Sprint 4 Aslab)
+    match /lab_members/{memberId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+
+    match /lab_transfers/{transferId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
     }
 
     // Koleksi Kelas Praktikum (FR-05)
     match /classes/{classId} {
-      allow read: if true; // Praktikan dan Asprak dapat melihat kelas
-      allow write: if isAuthenticated();
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
     }
 
     // Koleksi Sesi Praktikum (FR-07, FR-08, FR-10)
     match /sessions/{sessionId} {
-      allow read: if true;
-      allow create, delete: if isAuthenticated();
-      // Asprak dapat mengubah status sesi, Praktikan dapat mencatat checkInAt
+      allow read: if isAuthenticated();
+      allow create, delete: if isStaff();
+      // Asprak/Aslab dapat mengubah status sesi; Praktikan dapat mencatat checkInAt
       allow update: if isAuthenticated();
+
+      match /attendance/{attendanceId} {
+        allow read: if isAuthenticated();
+        allow create, update: if isAuthenticated();
+        allow delete: if isStaff();
+      }
     }
 
     // Koleksi Pengajuan Izin (FR-16 s/d FR-20)
     match /permits/{permitId} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create: if isAuthenticated();
-      // Asprak dapat mengubah status keputusan izin
       allow update: if isAuthenticated();
-      allow delete: if isAsprak();
+      allow delete: if isStaff();
+    }
+
+    // Koleksi Tagihan Denda Keterlambatan (Sprint 4, SRS-12, SRS-14)
+    // Client tidak pernah boleh membuat invoice berstatus `paid` atau mengubah status pembayaran.
+    match /fines/{invoiceId} {
+      allow read: if isStaff() || isOwnerByUidOrNim(resource.data);
+      allow create: if isAuthenticated()
+        && request.resource.data.status == 'unpaid'
+        && request.resource.data.amount > 0
+        && (isStaff() || isOwnerByUidOrNim(request.resource.data));
+      // Pembaruan status ke `pending`, `paid`, `failed`, `expired` hanya lewat Backend Admin SDK.
+      allow update, delete: if false;
+    }
+
+    // Koleksi Riwayat Transaksi Midtrans (Sprint 4, SRS-14, SRS-16)
+    // Hanya ditulis oleh Backend Node.js (Admin SDK); praktikan hanya dapat membaca miliknya.
+    match /payment_transactions/{orderId} {
+      allow read: if isAslab() || isOwnerByUidOrNim(resource.data);
+      allow write: if false;
     }
   }
 }

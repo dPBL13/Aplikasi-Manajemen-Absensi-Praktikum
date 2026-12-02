@@ -1,6 +1,5 @@
-const admin = require('firebase-admin');
-const fs = require('fs');
-const path = require('path');
+const { ensureFirebaseAdmin } = require('./firebase-admin');
+const { startBackendServer } = require('./server');
 
 // Fungsi murni yang sama dengan yang diuji (hanya `import type`, aman di Node via tsx).
 const {
@@ -14,23 +13,26 @@ const {
   detectPermitDecision,
   buildPermitDecisionPayload,
 } = require('../src/services/triggers/schedule-permit-triggers');
+const {
+  detectFineCreated,
+  detectPaymentSucceeded,
+  detectPaymentFailed,
+  buildFineCreatedPayload,
+  buildPaymentSuccessPayload,
+  buildPaymentFailedPayload,
+} = require('../src/services/triggers/payment-triggers');
 
-const keyPath = path.resolve(__dirname, 'serviceAccountKey.json');
-if (!fs.existsSync(keyPath)) {
-  console.error('[ERROR] serviceAccountKey.json tidak ditemukan di folder notifier/');
-  console.error('Unduh dari Firebase Console -> Project Settings -> Service accounts -> Generate new private key');
-  process.exit(1);
-}
-
-admin.initializeApp({ credential: admin.credential.cert(require(keyPath)) });
+const admin = ensureFirebaseAdmin();
 const db = admin.firestore();
 const messaging = admin.messaging();
 
 const CHANNEL_ID = 'sesi-praktikum';
 const sessionCache = new Map();
 const permitCache = new Map();
+const fineCache = new Map();
 let sessionsReady = false;
 let permitsReady = false;
+let finesReady = false;
 
 // Pengiriman berurutan agar urutan notifikasi sama dengan urutan perubahan data.
 let queue = Promise.resolve();
@@ -38,7 +40,7 @@ const enqueue = (job) => {
   queue = queue.then(job).catch((error) => console.error('[RELAY] Job gagal:', error));
 };
 
-/** Cari token FCM berdasarkan NIM (BR-07/BR-08); token yang sama hanya dikirim sekali. */
+/** Cari token FCM berdasarkan NIM (BR-07/BR-08/SRS-15); token yang sama hanya dikirim sekali. */
 async function getTokensByNims(nims) {
   const unique = [...new Set((nims || []).filter(Boolean))];
   const byToken = new Map();
@@ -64,6 +66,8 @@ function toFcmData(data) {
   const out = { type: data.type, screen: data.screen };
   if (data.sessionId) out.sessionId = data.sessionId;
   if (data.permitId) out.permitId = data.permitId;
+  if (data.invoiceId) out.invoiceId = data.invoiceId;
+  if (data.orderId) out.orderId = data.orderId;
   if (data.params) out.params = JSON.stringify(data.params);
   return out;
 }
@@ -140,6 +144,35 @@ function handlePermitChange(change) {
   enqueue(() => dispatch([next.nim], buildPermitDecisionPayload(next)));
 }
 
+function handleFineChange(change) {
+  const id = change.doc.id;
+  if (change.type === 'removed') {
+    fineCache.delete(id);
+    return;
+  }
+  const next = { ...change.doc.data(), id };
+  const prev = fineCache.get(id);
+  fineCache.set(id, next);
+
+  if (!next.nim) return;
+
+  if (change.type === 'added' && detectFineCreated(prev, next)) {
+    console.log(`[TRIGGER] FINE_CREATED: NIM ${next.nim} (${id})`);
+    enqueue(() => dispatch([next.nim], buildFineCreatedPayload(next)));
+    return;
+  }
+
+  if (change.type === 'modified' && prev) {
+    if (detectPaymentSucceeded(prev, next)) {
+      console.log(`[TRIGGER] PAYMENT_SUCCESS: NIM ${next.nim} (${id})`);
+      enqueue(() => dispatch([next.nim], buildPaymentSuccessPayload(next)));
+    } else if (detectPaymentFailed(prev, next)) {
+      console.log(`[TRIGGER] PAYMENT_FAILED (${next.status}): NIM ${next.nim} (${id})`);
+      enqueue(() => dispatch([next.nim], buildPaymentFailedPayload(next)));
+    }
+  }
+}
+
 // Snapshot pertama hanya mengisi cache (tidak mengirim apa pun).
 db.collection('sessions').onSnapshot(
   (snapshot) => {
@@ -167,4 +200,21 @@ db.collection('permits').onSnapshot(
   (error) => console.error('[RELAY] Listener permits error:', error),
 );
 
-console.log('[SIPRAK NOTIFIER RELAY] Siap. Memantau Firestore...');
+db.collection('fines').onSnapshot(
+  (snapshot) => {
+    if (!finesReady) {
+      snapshot.forEach((doc) => fineCache.set(doc.id, { ...doc.data(), id: doc.id }));
+      finesReady = true;
+      console.log(`[RELAY] Cache awal denda: ${fineCache.size}`);
+      return;
+    }
+    snapshot.docChanges().forEach(handleFineChange);
+  },
+  (error) => console.error('[RELAY] Listener fines error:', error),
+);
+
+if (String(process.env.DISABLE_HTTP_SERVER || 'false').toLowerCase() !== 'true') {
+  startBackendServer();
+}
+
+console.log('[SIPRAK BACKEND & NOTIFIER RELAY] Siap. Memantau Firestore (sessions, permits, fines)...');

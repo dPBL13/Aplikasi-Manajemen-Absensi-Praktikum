@@ -16,6 +16,9 @@ export default function PraktikanLayout() {
       }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="session/[id]" options={{ title: 'Detail Sesi' }} />
+      <Stack.Screen name="denda/index" options={{ title: 'Tagihan Denda' }} />
+      <Stack.Screen name="denda/history" options={{ title: 'Riwayat Pembayaran' }} />
+      <Stack.Screen name="denda/pay/[invoiceId]" options={{ title: 'Pembayaran Denda' }} />
     </Stack>
   );
 }

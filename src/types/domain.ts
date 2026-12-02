@@ -16,6 +16,14 @@ export type SessionStatus = 'belum-dibuka' | 'berlangsung' | 'selesai';
 /** Status pengajuan izin praktikan. */
 export type PermitStatus = 'menunggu' | 'diterima' | 'ditolak';
 
+/** Sprint 4 — status kehadiran praktikan pada sebuah sesi (SRS-11, SRS-13). */
+export type AttendanceStatus =
+  | 'belum-hadir'
+  | 'tepat-waktu'
+  | 'terlambat'
+  | 'izin'
+  | 'alpa';
+
 /**
  * Kategori hasil klasifikasi AI untuk alasan izin.
  * `belum-diklasifikasi` dipakai bila API AI belum dipanggil / gagal.
@@ -69,6 +77,11 @@ export interface SessionParticipant extends Participant {
   isWithinRadius?: boolean;
   verificationMethod?: AttendanceVerificationMethod;
   deviceInfo?: string;
+  /** Sprint 4 — status keterlambatan, izin & relasi tagihan denda (SRS-11 s/d SRS-13). */
+  attendanceStatus?: AttendanceStatus;
+  lateMinutes?: number;
+  fineInvoiceId?: string;
+  permitApproved?: boolean;
 }
 
 /** Sesi praktikum (FR-07, FR-08). */
@@ -95,8 +108,13 @@ export interface PracticumSession {
   asprakName: string;
   status: SessionStatus;
   openedAt?: string;
+  /** Sprint 4 — timestamp ISO saat sesi dibuka untuk evaluasi grace period (SRS-11). */
+  openedAtIso?: string;
   closedAt?: string;
   closingNote?: string;
+  /** Sprint 4 — kebijakan toleransi keterlambatan & denda pada level sesi (SRS-02, SRS-11). */
+  gracePeriodMinutes?: number;
+  fineAmount?: number;
   /** Sprint 3 — salinan koordinat lab untuk validasi geofence (BR-02). */
   latitude?: number;
   longitude?: number;
@@ -153,13 +171,16 @@ export interface Permit {
   decisionNote?: string;
 }
 
-/** Sprint 3 — jenis peristiwa yang memicu push notification (FR-32). */
+/** Sprint 3 & 4 — jenis peristiwa yang memicu push notification (FR-32, SRS-15). */
 export type PushNotificationType =
   | 'SESSION_OPENED'
   | 'SCHEDULE_CHANGED'
-  | 'PERMIT_DECISION';
+  | 'PERMIT_DECISION'
+  | 'FINE_CREATED'
+  | 'PAYMENT_SUCCESS'
+  | 'PAYMENT_FAILED';
 
-/** Sprint 3 — isi push notification. Semua nilai `data` berupa string (aturan FCM). */
+/** Sprint 3 & 4 — isi push notification. Semua nilai `data` berupa string (aturan FCM). */
 export interface PushNotificationPayload {
   title: string;
   body: string;
@@ -167,6 +188,8 @@ export interface PushNotificationPayload {
     type: PushNotificationType;
     sessionId?: string;
     permitId?: string;
+    invoiceId?: string;
+    orderId?: string;
     /** Rute tujuan deep link, contoh: "/praktikan/presensi/session-401". */
     screen: string;
     params?: Record<string, string>;
@@ -287,6 +310,74 @@ export interface FineSummary {
 
 export interface FineSummaryProvider {
   getLabFineHistory(period: FineFinancePeriod): Promise<FineSummary>;
+}
+
+/**
+ * Sprint 4 (YG-01 / YG-02, SRS-12, SRS-14) — status tagihan denda keterlambatan.
+ * Catatan: pembayaran denda (`paid`) TIDAK PERNAH mengubah `attendanceStatus` (`terlambat`).
+ */
+export type FineInvoiceStatus = 'unpaid' | 'pending' | 'paid' | 'failed' | 'expired';
+
+/** Tagihan denda keterlambatan praktikan. Koleksi Firestore: `fines`. */
+export interface FineInvoice {
+  id: string;
+  praktikanUid?: string;
+  praktikanId: string;
+  praktikanName: string;
+  nim: string;
+  sessionId: string;
+  classId: string;
+  laboratoryId?: string;
+  laboratoryName?: string;
+  courseName: string;
+  classGroup: string;
+  sessionDateLabel: string;
+  attendanceId: string;
+  checkInAt: string;
+  lateMinutes: number;
+  gracePeriodMinutes: number;
+  amount: number;
+  attendanceStatus: AttendanceStatus;
+  status: FineInvoiceStatus;
+  createdAt: string;
+  updatedAt: string;
+  paidAt?: string;
+  lastOrderId?: string;
+  snapToken?: string;
+  snapRedirectUrl?: string;
+  paymentType?: string;
+}
+
+/** Sprint 4 (YG-01 / YG-04, SRS-14, SRS-16) — status transaksi pembayaran Midtrans. */
+export type PaymentTransactionStatus = 'pending' | 'success' | 'failed';
+
+/** Riwayat transaksi pembayaran denda. Koleksi Firestore: `payment_transactions`. */
+export interface PaymentTransaction {
+  id: string;
+  orderId: string;
+  invoiceId: string;
+  praktikanUid?: string;
+  praktikanId: string;
+  praktikanName: string;
+  nim: string;
+  sessionId: string;
+  courseName: string;
+  classGroup: string;
+  sessionDateLabel: string;
+  invoiceCreatedAt: string;
+  amount: number;
+  status: PaymentTransactionStatus;
+  midtransTransactionId?: string;
+  midtransTransactionStatus?: string;
+  fraudStatus?: string;
+  paymentType?: string;
+  snapToken?: string;
+  redirectUrl?: string;
+  transactionTime?: string;
+  settlementTime?: string;
+  failureReason?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** Titik koordinat WGS84 (kontrak SRS §10.2). */

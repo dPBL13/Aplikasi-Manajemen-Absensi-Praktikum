@@ -1,23 +1,22 @@
-# Notifier Relay (Local Node.js Firestore to FCM Dispatcher)
+# SIPRAK Node.js Backend & Notifier Relay
 
-Relay lokal untuk memantau perubahan dokumen pada Cloud Firestore (Spark Tier / Gratis) dan mengirim notifikasi push FCM ke perangkat praktikan melalui Firebase Admin SDK.
+Backend Node.js untuk SIPRAK Informatika Undip (pengganti Firebase Cloud Functions pada Spark Tier):
+1. **Midtrans Sandbox API Server (`server.js` & `midtrans.js`):**
+   - `GET /health` — health check service & status konfigurasi Midtrans Sandbox.
+   - `POST /api/midtrans/create-transaction` — verifikasi Firebase ID Token + kepemilikan invoice, membaca nominal resmi dari Firestore `fines/{invoiceId}`, memanggil Midtrans Snap Sandbox API, lalu menyimpan transaksi `pending` ke `payment_transactions/{orderId}`.
+   - `POST /api/midtrans/webhook` — verifikasi SHA-512 `signature_key` Midtrans, cek kesesuaian `gross_amount`, dan pembaruan idempoten status `fines` + `payment_transactions` tanpa mengubah status kehadiran.
+2. **FCM Firestore Relay (`index.js`):**
+   - Memantau perubahan dokumen `sessions`, `permits`, dan `fines` secara real-time.
+   - Mengirim push notification FCM untuk sesi dibuka, jadwal diubah, keputusan izin, tagihan denda baru dibuat (`FINE_CREATED`), pembayaran berhasil (`PAYMENT_SUCCESS`), dan pembayaran gagal/kedaluwarsa (`PAYMENT_FAILED`).
 
 ## Prasyarat
-1. File service account private key dari Firebase Console (`Project Settings` -> `Service accounts` -> `Generate new private key`).
-2. Simpan file tersebut di folder ini dengan nama:
-   `serviceAccountKey.json`
-   *(File ini sudah masuk `.gitignore` agar aman dan tidak bocor ke repo git).*
+1. File service account private key dari Firebase Console (`Project Settings` → `Service accounts` → `Generate new private key`) disimpan sebagai `notifier/serviceAccountKey.json`, **atau** isi environment variable `FIREBASE_SERVICE_ACCOUNT_JSON` (untuk cloud hosting).
+2. Salin `notifier/.env.example` menjadi `notifier/.env` (atau isi di dashboard hosting) dengan `MIDTRANS_SERVER_KEY` dan `MIDTRANS_CLIENT_KEY` dari Midtrans Sandbox (`MIDTRANS_IS_PRODUCTION=false`).
 
-## Menjalankan Relay
+## Menjalankan Lokal & Testing
 ```bash
 cd notifier
 npm install
-node index.js
+npm test
+npm start
 ```
-
-## Cara Kerja
-1. Snapshot pertama menginisialisasi memory cache tanpa mengirim notifikasi (mencegah notifikasi berulang / spam saat relay baru dijalankan).
-2. Memantau event perubahan status sesi praktikum menjadi `'berlangsung'` (Sesi Dibuka / FR-32).
-3. Memantau perubahan jadwal sesi (Jadwal Diubah / FR-32).
-4. Memantau perubahan status pengajuan izin menjadi `'diterima'` atau `'ditolak'` (Status Izin / FR-32, BR-08).
-5. Token FCM yang invalid/kedaluwarsa otomatis dibersihkan dari subkoleksi `fcmTokens`.

@@ -2,7 +2,18 @@
 
 import { Platform } from 'react-native';
 
-import type { Permit, PracticumSession, PushNotificationPayload, PushNotificationType } from '@/types/domain';
+import type {
+  FineInvoice,
+  Permit,
+  PracticumSession,
+  PushNotificationPayload,
+  PushNotificationType,
+} from '@/types/domain';
+import {
+  buildFineCreatedPayload,
+  buildPaymentFailedPayload,
+  buildPaymentSuccessPayload,
+} from './triggers/payment-triggers';
 import { buildSessionOpenedPayload } from './triggers/session-triggers';
 import { buildPermitDecisionPayload, buildScheduleChangedPayload } from './triggers/schedule-permit-triggers';
 
@@ -26,6 +37,9 @@ const VALID_TYPES: PushNotificationType[] = [
   'SESSION_OPENED',
   'SCHEDULE_CHANGED',
   'PERMIT_DECISION',
+  'FINE_CREATED',
+  'PAYMENT_SUCCESS',
+  'PAYMENT_FAILED',
 ];
 
 export type NotificationResult = { ok: true } | { ok: false; reason: string };
@@ -54,6 +68,12 @@ export interface NotificationService {
   notifyScheduleChanged(sessionId: string, session?: PracticumSession): Promise<NotificationResult>;
   /** Notifikasi keputusan pengajuan izin kepada praktikan. */
   notifyPermitDecision(permitId: string, permit?: Permit): Promise<NotificationResult>;
+  /** Notifikasi tagihan denda baru dibuat (SRS-15). */
+  notifyFineCreated(invoice: FineInvoice): Promise<NotificationResult>;
+  /** Notifikasi pembayaran denda berhasil (SRS-15). */
+  notifyPaymentSuccess(invoice: FineInvoice): Promise<NotificationResult>;
+  /** Notifikasi pembayaran denda gagal / kedaluwarsa (SRS-15). */
+  notifyPaymentFailed(invoice: FineInvoice): Promise<NotificationResult>;
 }
 
 function parseParams(raw: unknown): Record<string, string> | undefined {
@@ -77,7 +97,7 @@ export function parseNotificationContent(
   content: RawNotificationContent,
 ): PushNotificationPayload | null {
   const data = content.data ?? {};
-  const { type, screen, sessionId, permitId, params } = data;
+  const { type, screen, sessionId, permitId, invoiceId, orderId, params } = data;
 
   if (
     typeof type !== 'string' ||
@@ -95,6 +115,8 @@ export function parseNotificationContent(
       screen,
       sessionId: typeof sessionId === 'string' ? sessionId : undefined,
       permitId: typeof permitId === 'string' ? permitId : undefined,
+      invoiceId: typeof invoiceId === 'string' ? invoiceId : undefined,
+      orderId: typeof orderId === 'string' ? orderId : undefined,
       params: parseParams(params),
     },
   };
@@ -129,6 +151,8 @@ function toDataRecord(data: PushNotificationPayload['data']): Record<string, str
   const record: Record<string, string> = { type: data.type, screen: data.screen };
   if (data.sessionId) record.sessionId = data.sessionId;
   if (data.permitId) record.permitId = data.permitId;
+  if (data.invoiceId) record.invoiceId = data.invoiceId;
+  if (data.orderId) record.orderId = data.orderId;
   if (data.params) record.params = JSON.stringify(data.params);
   return record;
 }
@@ -269,6 +293,18 @@ async function notifyPermitDecision(
   return showLocal(payload);
 }
 
+async function notifyFineCreated(invoice: FineInvoice): Promise<NotificationResult> {
+  return showLocal(buildFineCreatedPayload(invoice));
+}
+
+async function notifyPaymentSuccess(invoice: FineInvoice): Promise<NotificationResult> {
+  return showLocal(buildPaymentSuccessPayload(invoice));
+}
+
+async function notifyPaymentFailed(invoice: FineInvoice): Promise<NotificationResult> {
+  return showLocal(buildPaymentFailedPayload(invoice));
+}
+
 export const notificationService: NotificationService = {
   initialize,
   getDeviceToken,
@@ -278,4 +314,7 @@ export const notificationService: NotificationService = {
   notifySessionOpened,
   notifyScheduleChanged,
   notifyPermitDecision,
+  notifyFineCreated,
+  notifyPaymentSuccess,
+  notifyPaymentFailed,
 };
