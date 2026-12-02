@@ -144,6 +144,18 @@ function mapInvoiceDoc(id: string, data: Record<string, unknown>): FineInvoice {
     updatedAt: String(data.updatedAt ?? data.createdAt ?? new Date(0).toISOString()),
     paidAt: typeof data.paidAt === 'string' ? data.paidAt : undefined,
     lastOrderId: typeof data.lastOrderId === 'string' ? data.lastOrderId : undefined,
+    provider:
+      data.provider === 'xendit' || data.provider === 'midtrans' ? data.provider : undefined,
+    xenditInvoiceId: typeof data.xenditInvoiceId === 'string' ? data.xenditInvoiceId : undefined,
+    xenditStatus: typeof data.xenditStatus === 'string' ? data.xenditStatus : undefined,
+    invoiceUrl:
+      typeof data.invoiceUrl === 'string'
+        ? data.invoiceUrl
+        : typeof data.snapRedirectUrl === 'string'
+          ? data.snapRedirectUrl
+          : undefined,
+    invoiceExpiresAt:
+      typeof data.invoiceExpiresAt === 'string' ? data.invoiceExpiresAt : undefined,
     snapToken: typeof data.snapToken === 'string' ? data.snapToken : undefined,
     snapRedirectUrl: typeof data.snapRedirectUrl === 'string' ? data.snapRedirectUrl : undefined,
     paymentType: typeof data.paymentType === 'string' ? data.paymentType : undefined,
@@ -155,6 +167,16 @@ function mapTransactionDoc(id: string, data: Record<string, unknown>): PaymentTr
     id,
     orderId: String(data.orderId ?? id),
     invoiceId: String(data.invoiceId ?? ''),
+    provider:
+      data.provider === 'xendit' || data.provider === 'midtrans' ? data.provider : undefined,
+    xenditInvoiceId: typeof data.xenditInvoiceId === 'string' ? data.xenditInvoiceId : undefined,
+    xenditStatus: typeof data.xenditStatus === 'string' ? data.xenditStatus : undefined,
+    invoiceUrl:
+      typeof data.invoiceUrl === 'string'
+        ? data.invoiceUrl
+        : typeof data.redirectUrl === 'string'
+          ? data.redirectUrl
+          : undefined,
     praktikanUid: typeof data.praktikanUid === 'string' ? data.praktikanUid : undefined,
     praktikanId: String(data.praktikanId ?? ''),
     praktikanName: String(data.praktikanName ?? ''),

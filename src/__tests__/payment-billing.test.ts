@@ -14,8 +14,12 @@ import {
   summarizeFinesByPeriod,
   summarizeFinesForFilter,
 } from '@/services/fine-summary';
-import { createMidtransSnapTransaction, getBackendBaseUrl } from '@/services/midtrans-client';
 import { parseNotificationContent } from '@/services/notification';
+import {
+  createPaymentCheckout,
+  getBackendBaseUrl,
+  isPaymentBackendConfigured,
+} from '@/services/payment-client';
 import {
   buildFineCreatedPayload,
   buildPaymentFailedPayload,
@@ -33,7 +37,7 @@ import {
 } from '@/utils/notification-deep-link';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const midtransBackend = require('../../notifier/midtrans');
+const xenditBackend = require('../../notifier/xendit');
 
 const mockAuthState: { currentUser: any } = { currentUser: null };
 const mockGetIdToken = jest.fn(async () => 'mock-firebase-id-token');
@@ -111,7 +115,8 @@ function createInMemoryFirestoreAdmin() {
   };
 }
 
-const SERVER_KEY = 'SB-Mid-server-test-secret-key-123';
+const TEST_XENDIT_SECRET = 'xnd_development_test_secret_key_123';
+const TEST_CALLBACK_TOKEN = 'xendit_callback_verify_token_123';
 
 describe('YG-02 BillingService & FineSummaryProvider', () => {
   beforeEach(() => {
@@ -280,20 +285,24 @@ describe('YG-02 BillingService & FineSummaryProvider', () => {
   });
 });
 
-describe('YG-03 & YG-04 Midtrans Sandbox Backend, Signature & Webhook', () => {
+describe('YG-03 & YG-04 Xendit Backend, Callback Token & Webhook', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     delete process.env.EXPO_PUBLIC_BACKEND_URL;
   });
 
-  it('klien RN menolak checkout bila EXPO_PUBLIC_BACKEND_URL atau auth belum siap dan tidak memakai server key', async () => {
+  it('klien RN memanggil /api/xendit/create-transaction tanpa secret key dan mengembalikan invoiceUrl', async () => {
     expect(getBackendBaseUrl()).toBe('');
-    const noUrl = await createMidtransSnapTransaction('fine-1');
+    expect(isPaymentBackendConfigured()).toBe(false);
+
+    const noUrl = await createPaymentCheckout('fine-1');
     expect(noUrl.ok).toBe(false);
 
     process.env.EXPO_PUBLIC_BACKEND_URL = 'https://siprak-backend.example.com/';
+    expect(isPaymentBackendConfigured()).toBe(true);
+
     mockAuthState.currentUser = null;
-    const noAuth = await createMidtransSnapTransaction('fine-1');
+    const noAuth = await createPaymentCheckout('fine-1');
     expect(noAuth.ok).toBe(false);
 
     mockAuthState.currentUser = { uid: 'uid-prak-1' };
@@ -305,8 +314,8 @@ describe('YG-03 & YG-04 Midtrans Sandbox Backend, Signature & Webhook', () => {
         reused: false,
         invoiceId: 'fine-1',
         orderId: 'SIPRAK-fine-1-abc',
-        snapToken: 'snap-tok-123',
-        redirectUrl: 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-tok-123',
+        xenditInvoiceId: 'xnd_inv_123',
+        invoiceUrl: 'https://checkout-staging.xendit.co/web/xnd_inv_123',
         amount: 10000,
       }),
     }));
@@ -314,14 +323,15 @@ describe('YG-03 & YG-04 Midtrans Sandbox Backend, Signature & Webhook', () => {
     globalThis.fetch = fetchMock as any;
 
     try {
-      const res = await createMidtransSnapTransaction('fine-1');
+      const res = await createPaymentCheckout('fine-1');
       expect(res.ok).toBe(true);
       if (res.ok) {
-        expect(res.snapToken).toBe('snap-tok-123');
+        expect(res.invoiceUrl).toBe('https://checkout-staging.xendit.co/web/xnd_inv_123');
         expect(res.orderId).toBe('SIPRAK-fine-1-abc');
+        expect(res.xenditInvoiceId).toBe('xnd_inv_123');
       }
       expect(fetchMock).toHaveBeenCalledWith(
-        'https://siprak-backend.example.com/api/midtrans/create-transaction',
+        'https://siprak-backend.example.com/api/xendit/create-transaction',
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({
@@ -334,10 +344,9 @@ describe('YG-03 & YG-04 Midtrans Sandbox Backend, Signature & Webhook', () => {
     }
   });
 
-  it('membuat transaksi Snap dengan nominal resmi Firestore dan menangani webhook settlement/pending/expire/deny secara idempoten', async () => {
+  it('membuat invoice Xendit dengan nominal server dan menangani webhook PAID/EXPIRED/PENDING secara idempoten', async () => {
     const { db, store } = createInMemoryFirestoreAdmin();
 
-    // Seed user, session attendance, and invoice
     store.get('users')!.set('uid-prak-1', {
       uid: 'uid-prak-1',
       name: 'Budi Santoso',
@@ -347,7 +356,9 @@ describe('YG-03 & YG-04 Midtrans Sandbox Backend, Signature & Webhook', () => {
     });
     store.get('sessions')!.set('ses-1', {
       id: 'ses-1',
-      participants: [{ id: 'p1', nim: '24060122130010', checkInAt: '08:25', attendanceStatus: 'terlambat' }],
+      participants: [
+        { id: 'p1', nim: '24060122130010', checkInAt: '08:25', attendanceStatus: 'terlambat' },
+      ],
     });
     store.get('fines')!.set('fine_ses-1_att-1', {
       id: 'fine_ses-1_att-1',
@@ -380,14 +391,15 @@ describe('YG-03 & YG-04 Midtrans Sandbox Backend, Signature & Webhook', () => {
     };
 
     const config = {
-      isProduction: false,
-      serverKey: SERVER_KEY,
-      clientKey: 'SB-Mid-client-123',
-      snapApiUrl: 'https://app.sandbox.midtrans.com/snap/v1/transactions',
+      secretKey: TEST_XENDIT_SECRET,
+      callbackToken: TEST_CALLBACK_TOKEN,
+      apiBaseUrl: 'https://api.xendit.co',
+      invoiceDurationSeconds: 86400,
+      environment: 'development',
     };
 
     // 1. Unauthorized owner rejected (403)
-    const forbidden = await midtransBackend.handleCreateTransaction({
+    const forbidden = await xenditBackend.handleCreateTransaction({
       db,
       auth,
       authorizationHeader: 'Bearer other-user',
@@ -397,186 +409,157 @@ describe('YG-03 & YG-04 Midtrans Sandbox Backend, Signature & Webhook', () => {
     });
     expect(forbidden.status).toBe(403);
 
-    // 2. Valid owner creates Snap transaction; tampered client amount ignored
-    let capturedMidtransBody: any = null;
-    const snapFetch = jest.fn(async (_url: any, init: any) => {
-      capturedMidtransBody = JSON.parse(init.body);
+    // 2. Valid owner creates Xendit invoice; tampered client amount ignored
+    let capturedXenditBody: any = null;
+    let seq = 0;
+    const xenditCreateFetch = jest.fn(async (_url: any, init: any) => {
+      seq += 1;
+      capturedXenditBody = JSON.parse(init.body);
       return {
         ok: true,
-        status: 201,
+        status: 200,
         json: async () => ({
-          token: 'snap-sandbox-token-1',
-          redirect_url: 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-sandbox-token-1',
+          id: `xnd_inv_${seq}`,
+          external_id: capturedXenditBody.external_id,
+          status: 'PENDING',
+          invoice_url: `https://checkout-staging.xendit.co/web/xnd_inv_${seq}`,
+          expiry_date: '2099-12-31T23:59:59.000Z',
         }),
       };
     }) as any;
 
-    const created = await midtransBackend.handleCreateTransaction({
+    const created = await xenditBackend.handleCreateTransaction({
       db,
       auth,
       authorizationHeader: 'Bearer valid-prak',
-      body: { invoiceId: 'fine_ses-1_att-1', amount: 1 }, // tampered amount ignored
+      body: { invoiceId: 'fine_ses-1_att-1', amount: 1 },
       config,
-      fetchFn: snapFetch,
+      fetchFn: xenditCreateFetch,
     });
     expect(created.status).toBe(200);
     expect(created.body.ok).toBe(true);
     expect(created.body.amount).toBe(10000);
-    expect(capturedMidtransBody.transaction_details.gross_amount).toBe(10000);
+    expect(capturedXenditBody.amount).toBe(10000);
+    expect(capturedXenditBody.currency).toBe('IDR');
 
     const orderId1 = created.body.orderId;
     expect(store.get('fines')!.get('fine_ses-1_att-1')!.status).toBe('pending');
     expect(store.get('payment_transactions')!.get(orderId1)!.status).toBe('pending');
 
-    // 3. Invalid webhook signature rejected (403)
-    const badWebhook = await midtransBackend.handleMidtransWebhook({
+    // 3. Invalid x-callback-token rejected (403)
+    const badWebhook = await xenditBackend.handleXenditWebhook({
       db,
-      config,
+      headers: { 'x-callback-token': 'invalid-token' },
       body: {
-        order_id: orderId1,
-        status_code: '200',
-        gross_amount: '10000.00',
-        transaction_status: 'settlement',
-        signature_key: 'invalid-signature',
+        id: 'xnd_inv_1',
+        external_id: orderId1,
+        status: 'PAID',
+        amount: 10000,
       },
+      config,
+      fetchFn: jest.fn(),
     });
     expect(badWebhook.status).toBe(403);
 
-    // 4. Valid `pending` webhook keeps status pending
-    const pendingSig = midtransBackend.computeMidtransSignature({
-      orderId: orderId1,
-      statusCode: '201',
-      grossAmount: '10000.00',
-      serverKey: SERVER_KEY,
-    });
-    const pendingHook = await midtransBackend.handleMidtransWebhook({
+    // 4. Valid EXPIRED webhook (verified via GET /v2/invoices/{id})
+    const expiredHook = await xenditBackend.handleXenditWebhook({
       db,
-      config,
+      headers: { 'x-callback-token': TEST_CALLBACK_TOKEN },
       body: {
-        order_id: orderId1,
-        status_code: '201',
-        gross_amount: '10000.00',
-        transaction_status: 'pending',
-        payment_type: 'qris',
-        signature_key: pendingSig,
+        id: 'xnd_inv_1',
+        external_id: orderId1,
+        status: 'EXPIRED',
+        amount: 10000,
       },
-    });
-    expect(pendingHook.status).toBe(200);
-    expect(pendingHook.body.invoiceStatus).toBe('pending');
-
-    // 5. Valid `expire` webhook transitions invoice to expired & tx to failed
-    const expireSig = midtransBackend.computeMidtransSignature({
-      orderId: orderId1,
-      statusCode: '407',
-      grossAmount: '10000.00',
-      serverKey: SERVER_KEY,
-    });
-    const expireHook = await midtransBackend.handleMidtransWebhook({
-      db,
       config,
-      body: {
-        order_id: orderId1,
-        status_code: '407',
-        gross_amount: '10000.00',
-        transaction_status: 'expire',
-        status_message: 'Transaction is expired',
-        signature_key: expireSig,
-      },
+      fetchFn: jest.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'xnd_inv_1',
+          external_id: orderId1,
+          status: 'EXPIRED',
+          amount: 10000,
+        }),
+      })),
     });
-    expect(expireHook.status).toBe(200);
-    expect(expireHook.body.invoiceStatus).toBe('expired');
-    expect(expireHook.body.transactionStatus).toBe('failed');
+    expect(expiredHook.status).toBe(200);
+    expect(expiredHook.body.invoiceStatus).toBe('expired');
+    expect(expiredHook.body.transactionStatus).toBe('failed');
 
-    // 6. Retry creates a second orderId, then `deny` -> `failed`, then 3rd orderId -> `settlement` -> `paid`
-    const retry1 = await midtransBackend.handleCreateTransaction({
+    // 5. Retry creates a second orderId, then PAID webhook -> invoice paid & tx success
+    const retry = await xenditBackend.handleCreateTransaction({
       db,
       auth,
       authorizationHeader: 'Bearer valid-prak',
       body: { invoiceId: 'fine_ses-1_att-1' },
       config,
-      fetchFn: snapFetch,
+      fetchFn: xenditCreateFetch,
     });
-    const orderId2 = retry1.body.orderId;
+    const orderId2 = retry.body.orderId;
     expect(orderId2).not.toBe(orderId1);
 
-    const denySig = midtransBackend.computeMidtransSignature({
-      orderId: orderId2,
-      statusCode: '202',
-      grossAmount: '10000.00',
-      serverKey: SERVER_KEY,
-    });
-    const denyHook = await midtransBackend.handleMidtransWebhook({
+    const paidHook = await xenditBackend.handleXenditWebhook({
       db,
-      config,
+      headers: { 'x-callback-token': TEST_CALLBACK_TOKEN },
       body: {
-        order_id: orderId2,
-        status_code: '202',
-        gross_amount: '10000.00',
-        transaction_status: 'deny',
-        signature_key: denySig,
+        id: 'xnd_inv_2',
+        external_id: orderId2,
+        status: 'PAID',
+        amount: 10000,
       },
+      config,
+      fetchFn: jest.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'xnd_inv_2',
+          external_id: orderId2,
+          status: 'PAID',
+          amount: 10000,
+          paid_amount: 10000,
+          paid_at: '2026-12-02T09:05:00.000Z',
+          payment_channel: 'QRIS',
+        }),
+      })),
     });
-    expect(denyHook.status).toBe(200);
-    expect(denyHook.body.invoiceStatus).toBe('failed');
-    expect(denyHook.body.transactionStatus).toBe('failed');
+    expect(paidHook.status).toBe(200);
+    expect(paidHook.body.invoiceStatus).toBe('paid');
+    expect(paidHook.body.transactionStatus).toBe('success');
 
-    // 3rd attempt succeeds (`settlement`)
-    const retry2 = await midtransBackend.handleCreateTransaction({
+    // 6. Duplicate PAID webhook is idempotent
+    const dupPaid = await xenditBackend.handleXenditWebhook({
+      db,
+      headers: { 'x-callback-token': TEST_CALLBACK_TOKEN },
+      body: {
+        id: 'xnd_inv_2',
+        external_id: orderId2,
+        status: 'PAID',
+        amount: 10000,
+      },
+      config,
+      fetchFn: jest.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'xnd_inv_2',
+          external_id: orderId2,
+          status: 'PAID',
+          amount: 10000,
+        }),
+      })),
+    });
+    expect(dupPaid.status).toBe(200);
+    expect(dupPaid.body.alreadyProcessed).toBe(true);
+
+    // 7. Paid invoice cannot be checked out again (409) and attendance status remains `terlambat`!
+    const paidCheckout = await xenditBackend.handleCreateTransaction({
       db,
       auth,
       authorizationHeader: 'Bearer valid-prak',
       body: { invoiceId: 'fine_ses-1_att-1' },
       config,
-      fetchFn: snapFetch,
-    });
-    const orderId3 = retry2.body.orderId;
-
-    const settleSig = midtransBackend.computeMidtransSignature({
-      orderId: orderId3,
-      statusCode: '200',
-      grossAmount: '10000.00',
-      serverKey: SERVER_KEY,
-    });
-    const settleHook = await midtransBackend.handleMidtransWebhook({
-      db,
-      config,
-      body: {
-        order_id: orderId3,
-        status_code: '200',
-        gross_amount: '10000.00',
-        transaction_status: 'settlement',
-        payment_type: 'qris',
-        settlement_time: '2026-12-02 09:05:00',
-        signature_key: settleSig,
-      },
-    });
-    expect(settleHook.status).toBe(200);
-    expect(settleHook.body.invoiceStatus).toBe('paid');
-    expect(settleHook.body.transactionStatus).toBe('success');
-
-    // 7. Duplicate settlement webhook is idempotent
-    const dupSettle = await midtransBackend.handleMidtransWebhook({
-      db,
-      config,
-      body: {
-        order_id: orderId3,
-        status_code: '200',
-        gross_amount: '10000.00',
-        transaction_status: 'settlement',
-        signature_key: settleSig,
-      },
-    });
-    expect(dupSettle.status).toBe(200);
-    expect(dupSettle.body.alreadyProcessed).toBe(true);
-
-    // 8. Paid invoice cannot be checked out again (409) and attendance status remains `terlambat`!
-    const paidCheckout = await midtransBackend.handleCreateTransaction({
-      db,
-      auth,
-      authorizationHeader: 'Bearer valid-prak',
-      body: { invoiceId: 'fine_ses-1_att-1' },
-      config,
-      fetchFn: snapFetch,
+      fetchFn: xenditCreateFetch,
     });
     expect(paidCheckout.status).toBe(409);
 
@@ -599,6 +582,9 @@ describe('YG-06 Persistensi Riwayat Pembayaran & YG-07 FCM Triggers / Deep Link'
       id: 'SIPRAK-fin-1-xyz',
       orderId: 'SIPRAK-fin-1-xyz',
       invoiceId: 'fin-1',
+      provider: 'xendit',
+      xenditInvoiceId: 'xnd_inv_1',
+      xenditStatus: 'PAID',
       praktikanId: 'p1',
       praktikanName: 'Budi',
       nim: '24060122130010',
@@ -609,26 +595,27 @@ describe('YG-06 Persistensi Riwayat Pembayaran & YG-07 FCM Triggers / Deep Link'
       invoiceCreatedAt: '2026-12-02T08:25:00.000Z',
       amount: 10000,
       status: 'success',
-      paymentType: 'qris',
+      paymentType: 'QRIS',
       settlementTime: '2026-12-02T09:00:00.000Z',
       createdAt: '2026-12-02T08:59:00.000Z',
       updatedAt: '2026-12-02T09:00:00.000Z',
     };
 
     mockGetDocs
-      .mockResolvedValueOnce({ docs: [] } as never) // fines
+      .mockResolvedValueOnce({ docs: [] } as never)
       .mockResolvedValueOnce({
         docs: [{ id: persistedTx.id, data: () => persistedTx }],
-      } as never); // payment_transactions
+      } as never);
 
     await refreshBillingSnapshot('24060122130010');
     const cachedTx = getCachedTransactionsSnapshot();
     expect(cachedTx).toHaveLength(1);
     expect(cachedTx[0].orderId).toBe('SIPRAK-fin-1-xyz');
     expect(cachedTx[0].status).toBe('success');
+    expect(cachedTx[0].provider).toBe('xendit');
   });
 
-  it('mendeteksi trigger FCM FINE_CREATED, PAYMENT_SUCCESS, PAYMENT_FAILED dan mem-parse payload (SRS-15)', () => {
+  it('mendeteksi trigger FCM FINE_CREATED, PAYMENT_SUCCESS, PAYMENT_FAILED (saat expired) dan mem-parse payload (SRS-15)', () => {
     const unpaidInvoice: FineInvoice = {
       id: 'fine_ses1_att1',
       praktikanId: 'p1',
@@ -662,13 +649,13 @@ describe('YG-06 Persistensi Riwayat Pembayaran & YG-07 FCM Triggers / Deep Link'
     expect(detectPaymentSucceeded(unpaidInvoice, paidInvoice)).toBe(true);
     expect(detectPaymentSucceeded(paidInvoice, paidInvoice)).toBe(false);
 
-    const failedInvoice: FineInvoice = {
+    const expiredInvoice: FineInvoice = {
       ...unpaidInvoice,
-      status: 'failed',
+      status: 'expired',
       lastOrderId: 'SIPRAK-122',
     };
-    expect(detectPaymentFailed(unpaidInvoice, failedInvoice)).toBe(true);
-    expect(detectPaymentFailed(failedInvoice, failedInvoice)).toBe(false);
+    expect(detectPaymentFailed(unpaidInvoice, expiredInvoice)).toBe(true);
+    expect(detectPaymentFailed(expiredInvoice, expiredInvoice)).toBe(false);
 
     const pCreated = buildFineCreatedPayload(unpaidInvoice);
     expect(pCreated.data.type).toBe('FINE_CREATED');
@@ -678,11 +665,10 @@ describe('YG-06 Persistensi Riwayat Pembayaran & YG-07 FCM Triggers / Deep Link'
     expect(pSuccess.data.type).toBe('PAYMENT_SUCCESS');
     expect(pSuccess.data.screen).toBe('/praktikan/denda/history');
 
-    const pFailed = buildPaymentFailedPayload(failedInvoice);
+    const pFailed = buildPaymentFailedPayload(expiredInvoice);
     expect(pFailed.data.type).toBe('PAYMENT_FAILED');
     expect(pFailed.data.screen).toBe('/praktikan/denda/pay/fine_ses1_att1');
 
-    // Verifikasi parser Expo Notifications menerima ketiga tipe notifikasi denda/bayar
     const parsed = parseNotificationContent({
       title: pCreated.title,
       body: pCreated.body,

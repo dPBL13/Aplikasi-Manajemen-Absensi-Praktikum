@@ -343,12 +343,19 @@ export interface FineInvoice {
   updatedAt: string;
   paidAt?: string;
   lastOrderId?: string;
-  snapToken?: string;
-  snapRedirectUrl?: string;
+  provider?: 'xendit' | 'midtrans';
+  xenditInvoiceId?: string;
+  xenditStatus?: string;
+  invoiceUrl?: string;
+  invoiceExpiresAt?: string;
   paymentType?: string;
+  /** @deprecated Hanya untuk membaca dokumen lama sebelum migrasi ke Xendit. */
+  snapToken?: string;
+  /** @deprecated Hanya untuk membaca dokumen lama sebelum migrasi ke Xendit. */
+  snapRedirectUrl?: string;
 }
 
-/** Sprint 4 (YG-01 / YG-04, SRS-14, SRS-16) — status transaksi pembayaran Midtrans. */
+/** Sprint 4 (YG-01 / YG-04, SRS-14, SRS-16) — status transaksi pembayaran. */
 export type PaymentTransactionStatus = 'pending' | 'success' | 'failed';
 
 /** Riwayat transaksi pembayaran denda. Koleksi Firestore: `payment_transactions`. */
@@ -356,6 +363,10 @@ export interface PaymentTransaction {
   id: string;
   orderId: string;
   invoiceId: string;
+  provider?: 'xendit' | 'midtrans';
+  xenditInvoiceId?: string;
+  xenditStatus?: string;
+  invoiceUrl?: string;
   praktikanUid?: string;
   praktikanId: string;
   praktikanName: string;
@@ -367,17 +378,22 @@ export interface PaymentTransaction {
   invoiceCreatedAt: string;
   amount: number;
   status: PaymentTransactionStatus;
-  midtransTransactionId?: string;
-  midtransTransactionStatus?: string;
-  fraudStatus?: string;
   paymentType?: string;
-  snapToken?: string;
-  redirectUrl?: string;
   transactionTime?: string;
   settlementTime?: string;
   failureReason?: string;
   createdAt: string;
   updatedAt: string;
+  /** @deprecated Hanya untuk membaca dokumen lama sebelum migrasi ke Xendit. */
+  midtransTransactionId?: string;
+  /** @deprecated Hanya untuk membaca dokumen lama sebelum migrasi ke Xendit. */
+  midtransTransactionStatus?: string;
+  /** @deprecated Hanya untuk membaca dokumen lama sebelum migrasi ke Xendit. */
+  fraudStatus?: string;
+  /** @deprecated Hanya untuk membaca dokumen lama sebelum migrasi ke Xendit. */
+  snapToken?: string;
+  /** @deprecated Hanya untuk membaca dokumen lama sebelum migrasi ke Xendit. */
+  redirectUrl?: string;
 }
 
 /** Titik koordinat WGS84 (kontrak SRS §10.2). */

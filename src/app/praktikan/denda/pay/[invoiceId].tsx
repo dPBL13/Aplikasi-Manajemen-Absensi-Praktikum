@@ -6,7 +6,7 @@ import { ActionButton } from '@/components/action-button';
 import { Card } from '@/components/card';
 import { EmptyState } from '@/components/empty-state';
 import { FeedbackBanner, type FeedbackMessage } from '@/components/feedback-banner';
-import { MidtransWebViewModal } from '@/components/payment/midtrans-webview-modal';
+import { PaymentWebViewModal } from '@/components/payment/payment-webview-modal';
 import { FineStatusBadge, formatRupiah } from '@/components/payment/payment-status-badge';
 import { ScreenScroll } from '@/components/screen-scroll';
 import { ThemedText } from '@/components/themed-text';
@@ -20,15 +20,15 @@ import {
   useFineInvoice,
 } from '@/services/billing';
 import {
-  createMidtransSnapTransaction,
-  isMidtransBackendConfigured,
-  type CreateSnapTransactionResponse,
-} from '@/services/midtrans-client';
+  createPaymentCheckout,
+  isPaymentBackendConfigured,
+  type CreatePaymentCheckoutResponse,
+} from '@/services/payment-client';
 import type { FineInvoice } from '@/types/domain';
 import { formatDateTime } from '@/utils/format-date';
 
 /**
- * Halaman Rincian Tagihan & Checkout Pembayaran Midtrans Sandbox (YG-05, SRS-14).
+ * Halaman Rincian Tagihan & Checkout Pembayaran Online Xendit (YG-05, SRS-14).
  * Rute: /praktikan/denda/pay/[invoiceId]
  */
 export default function PraktikanPayInvoiceScreen() {
@@ -41,12 +41,12 @@ export default function PraktikanPayInvoiceScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-  const [checkoutData, setCheckoutData] = useState<CreateSnapTransactionResponse | null>(null);
+  const [checkoutData, setCheckoutData] = useState<CreatePaymentCheckoutResponse | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [dismissedBackendWarn, setDismissedBackendWarn] = useState(false);
 
   const invoice = liveInvoice ?? fetchedInvoice ?? undefined;
-  const backendConfigured = isMidtransBackendConfigured();
+  const backendConfigured = isPaymentBackendConfigured();
 
   useEffect(() => {
     let active = true;
@@ -80,7 +80,7 @@ export default function PraktikanPayInvoiceScreen() {
     setBusy(true);
     setFeedback(null);
 
-    const res = await createMidtransSnapTransaction(invoice.id, { forceNew });
+    const res = await createPaymentCheckout(invoice.id, { forceNew });
     setBusy(false);
 
     if (!res.ok) {
@@ -135,7 +135,7 @@ export default function PraktikanPayInvoiceScreen() {
         {!backendConfigured && !isPaid && !dismissedBackendWarn ? (
           <FeedbackBanner
             tone="error"
-            message="URL backend Midtrans (EXPO_PUBLIC_BACKEND_URL) belum diatur. Checkout membutuhkan server Node.js backend aktif."
+            message="URL backend pembayaran (EXPO_PUBLIC_BACKEND_URL) belum diatur. Checkout membutuhkan server Node.js backend aktif."
             onDismiss={() => setDismissedBackendWarn(true)}
           />
         ) : null}
@@ -221,10 +221,10 @@ export default function PraktikanPayInvoiceScreen() {
               <ActionButton
                 label={
                   busy
-                    ? 'Menghubungkan ke Midtrans...'
+                    ? 'Menghubungkan ke Xendit...'
                     : isPending
-                      ? 'Lanjutkan Pembayaran Midtrans'
-                      : 'Bayar via Midtrans Sandbox'
+                      ? 'Lanjutkan Pembayaran Online'
+                      : 'Bayar via Xendit'
                 }
                 tone="primary"
                 disabled={busy}
@@ -265,7 +265,7 @@ export default function PraktikanPayInvoiceScreen() {
         </Card>
       </ScreenScroll>
 
-      <MidtransWebViewModal
+      <PaymentWebViewModal
         visible={modalVisible}
         invoice={invoice}
         checkoutData={checkoutData}

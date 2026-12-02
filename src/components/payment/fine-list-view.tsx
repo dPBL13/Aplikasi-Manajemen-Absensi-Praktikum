@@ -74,7 +74,7 @@ export function FineListView() {
           Tagihan Denda Praktikum
         </ThemedText>
         <ThemedText type="bodyMd" themeColor="textSecondary">
-          Daftar tagihan denda keterlambatan Anda. Pembayaran diproses aman lewat Midtrans Sandbox.
+          Daftar tagihan denda keterlambatan Anda. Pembayaran online diproses aman lewat Xendit.
         </ThemedText>
       </View>
 

@@ -24,7 +24,7 @@ export function detectFineCreated(
 }
 
 /**
- * Mendeteksi transisi tagihan menjadi lunas (`paid`) setelah verifikasi webhook Midtrans.
+ * Mendeteksi transisi tagihan menjadi lunas (`paid`) setelah verifikasi webhook pembayaran.
  */
 export function detectPaymentSucceeded(
   prev: FineInvoice | undefined | null,

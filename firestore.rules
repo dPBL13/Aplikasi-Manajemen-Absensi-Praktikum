@@ -118,7 +118,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Koleksi Riwayat Transaksi Midtrans (Sprint 4, SRS-14, SRS-16)
+    // Koleksi Riwayat Transaksi Pembayaran Xendit (Sprint 4, SRS-14, SRS-16)
     // Hanya ditulis oleh Backend Node.js (Admin SDK); praktikan hanya dapat membaca miliknya.
     match /payment_transactions/{orderId} {
       allow read: if isAslab() || isOwnerByUidOrNim(resource.data);

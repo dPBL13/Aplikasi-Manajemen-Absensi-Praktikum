@@ -3,25 +3,26 @@ import { getIdToken } from '@react-native-firebase/auth';
 import { firebaseAuth } from './firebase/config';
 
 /**
- * MIDTRANS CLIENT SERVICE (YG-03, SRS-14).
+ * PAYMENT CLIENT SERVICE (YG-03 / Xendit Invoice API, SRS-14).
  *
  * Klien frontend hanya menghubungi backend Node.js SIPRAK (`EXPO_PUBLIC_BACKEND_URL`)
- * dengan ID Token Firebase Auth. Tidak ada `MIDTRANS_SERVER_KEY` di bundle React Native.
+ * dengan ID Token Firebase Auth. Tidak ada `XENDIT_SECRET_KEY` atau `XENDIT_CALLBACK_TOKEN`
+ * di bundle React Native.
  */
 
-export interface CreateSnapTransactionResponse {
+export interface CreatePaymentCheckoutResponse {
   ok: true;
   reused: boolean;
   invoiceId: string;
   orderId: string;
-  snapToken: string;
-  redirectUrl: string;
+  invoiceUrl: string;
   amount: number;
-  clientKey?: string;
+  xenditInvoiceId?: string;
+  expiresAt?: string;
 }
 
-export type MidtransCheckoutResult =
-  | CreateSnapTransactionResponse
+export type PaymentCheckoutResult =
+  | CreatePaymentCheckoutResponse
   | { ok: false; reason: string };
 
 export function getBackendBaseUrl(): string {
@@ -29,14 +30,14 @@ export function getBackendBaseUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
-export function isMidtransBackendConfigured(): boolean {
+export function isPaymentBackendConfigured(): boolean {
   return /^https?:\/\/.+/i.test(getBackendBaseUrl());
 }
 
-export async function createMidtransSnapTransaction(
+export async function createPaymentCheckout(
   invoiceId: string,
   options?: { forceNew?: boolean },
-): Promise<MidtransCheckoutResult> {
+): Promise<PaymentCheckoutResult> {
   const baseUrl = getBackendBaseUrl();
   if (!baseUrl) {
     return {
@@ -65,7 +66,7 @@ export async function createMidtransSnapTransaction(
   }
 
   try {
-    const response = await fetch(`${baseUrl}/api/midtrans/create-transaction`, {
+    const response = await fetch(`${baseUrl}/api/xendit/create-transaction`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -83,14 +84,14 @@ export async function createMidtransSnapTransaction(
       const reason =
         typeof data.reason === 'string' && data.reason.trim()
           ? data.reason
-          : `Gagal menginisiasi pembayaran Midtrans (HTTP ${response.status}).`;
+          : `Gagal menginisiasi pembayaran online (HTTP ${response.status}).`;
       return { ok: false, reason };
     }
 
-    if (typeof data.snapToken !== 'string' || typeof data.redirectUrl !== 'string') {
+    if (typeof data.invoiceUrl !== 'string' || !data.invoiceUrl.trim()) {
       return {
         ok: false,
-        reason: 'Respons backend pembayaran tidak lengkap (snapToken/redirectUrl kosong).',
+        reason: 'Respons backend pembayaran tidak lengkap (invoiceUrl kosong).',
       };
     }
 
@@ -99,10 +100,11 @@ export async function createMidtransSnapTransaction(
       reused: Boolean(data.reused),
       invoiceId: String(data.invoiceId ?? invoiceId),
       orderId: String(data.orderId ?? ''),
-      snapToken: data.snapToken,
-      redirectUrl: data.redirectUrl,
+      invoiceUrl: data.invoiceUrl,
       amount: Number(data.amount ?? 0),
-      clientKey: typeof data.clientKey === 'string' ? data.clientKey : undefined,
+      xenditInvoiceId:
+        typeof data.xenditInvoiceId === 'string' ? data.xenditInvoiceId : undefined,
+      expiresAt: typeof data.expiresAt === 'string' ? data.expiresAt : undefined,
     };
   } catch (error) {
     return {

@@ -9,7 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { CreateSnapTransactionResponse } from '@/services/midtrans-client';
+import type { CreatePaymentCheckoutResponse } from '@/services/payment-client';
 import type { FineInvoice } from '@/types/domain';
 import { FineStatusBadge, formatRupiah } from './payment-status-badge';
 
@@ -26,42 +26,46 @@ if (Platform.OS !== 'web') {
   }
 }
 
-interface MidtransWebViewModalProps {
+interface PaymentWebViewModalProps {
   visible: boolean;
   invoice: FineInvoice;
-  checkoutData: CreateSnapTransactionResponse | null;
+  checkoutData: CreatePaymentCheckoutResponse | null;
   onClose: () => void;
   onRefreshStatus: () => Promise<void>;
 }
 
 /**
- * Modal pembayaran Midtrans Sandbox (YG-05, SRS-14).
- * Menampilkan halaman Snap Midtrans (via WebView bila terpasang, atau in-app browser
- * `expo-web-browser`). Status tagihan hanya diperbarui oleh webhook terverifikasi.
+ * Modal checkout pembayaran online Xendit (YG-05, SRS-14).
+ * Membuka `invoiceUrl` hosted Xendit (via WebView bila terpasang, atau in-app browser
+ * `expo-web-browser`). Status tagihan dibaca dari Firestore dan hanya diperbarui
+ * oleh webhook backend terverifikasi.
  */
-export function MidtransWebViewModal({
+export function PaymentWebViewModal({
   visible,
   invoice,
   checkoutData,
   onClose,
   onRefreshStatus,
-}: MidtransWebViewModalProps) {
+}: PaymentWebViewModalProps) {
   const theme = useTheme();
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
 
+  const checkoutUrl = checkoutData?.invoiceUrl || invoice.invoiceUrl || '';
+
   const handleOpenExternalBrowser = async () => {
-    if (!checkoutData?.redirectUrl) return;
+    if (!checkoutUrl) return;
     setOpeningBrowser(true);
     setFeedback(null);
     try {
-      await WebBrowser.openBrowserAsync(checkoutData.redirectUrl);
+      await WebBrowser.openBrowserAsync(checkoutUrl);
       await onRefreshStatus();
+      onClose();
     } catch {
       setFeedback({
         tone: 'error',
-        message: 'Gagal membuka halaman pembayaran Midtrans. Coba periksa koneksi internet.',
+        message: 'Gagal membuka halaman pembayaran Xendit. Coba periksa koneksi internet.',
       });
     } finally {
       setOpeningBrowser(false);
@@ -93,31 +97,32 @@ export function MidtransWebViewModal({
       animationType="slide"
       transparent={NativeWebView === null}
       onRequestClose={onClose}>
-      {NativeWebView && checkoutData?.redirectUrl ? (
+      {NativeWebView && checkoutUrl ? (
         <ThemedView type="background" style={styles.fullscreenContainer}>
-          <View style={[styles.webViewHeader, { backgroundColor: theme.backgroundSelected, borderBottomColor: theme.border }]}>
+          <View
+            style={[
+              styles.webViewHeader,
+              { backgroundColor: theme.backgroundSelected, borderBottomColor: theme.border },
+            ]}>
             <View style={styles.headerMeta}>
               <ThemedText type="titleMd" themeColor="text">
-                Pembayaran Midtrans Sandbox
+                Pembayaran Online (Xendit)
               </ThemedText>
               <ThemedText type="monoSm" themeColor="textSecondary">
-                {checkoutData.orderId} · {formatRupiah(checkoutData.amount)}
+                {checkoutData?.orderId || invoice.lastOrderId || '-'} ·{' '}
+                {formatRupiah(checkoutData?.amount ?? invoice.amount)}
               </ThemedText>
             </View>
             <ActionButton label="Tutup" tone="secondary" onPress={onClose} />
           </View>
 
-          <NativeWebView
-            source={{ uri: checkoutData.redirectUrl }}
-            style={styles.webview}
-            onNavigationStateChange={(navState: { url?: string }) => {
-              if (navState?.url && /finish|unfinish|error/i.test(navState.url)) {
-                void onRefreshStatus();
-              }
-            }}
-          />
+          <NativeWebView source={{ uri: checkoutUrl }} style={styles.webview} />
 
-          <View style={[styles.webViewFooter, { backgroundColor: theme.backgroundSelected, borderTopColor: theme.border }]}>
+          <View
+            style={[
+              styles.webViewFooter,
+              { backgroundColor: theme.backgroundSelected, borderTopColor: theme.border },
+            ]}>
             <ActionButton
               label={refreshing ? 'Memeriksa...' : 'Periksa Status Pembayaran'}
               tone="primary"
@@ -131,12 +136,16 @@ export function MidtransWebViewModal({
           <Card style={styles.sheet}>
             <View style={styles.sheetHeader}>
               <ThemedText type="headlineMd" themeColor="onSurface">
-                Checkout Midtrans Sandbox
+                Checkout Pembayaran Xendit
               </ThemedText>
               <FineStatusBadge status={invoice.status} />
             </View>
 
-            <View style={[styles.summaryBox, { backgroundColor: theme.surfaceAlt, borderColor: theme.border }]}>
+            <View
+              style={[
+                styles.summaryBox,
+                { backgroundColor: theme.surfaceAlt, borderColor: theme.border },
+              ]}>
               <ThemedText type="labelLg" themeColor="onSurfaceAlt">
                 {invoice.courseName} ({invoice.classGroup})
               </ThemedText>
@@ -157,15 +166,15 @@ export function MidtransWebViewModal({
             ) : null}
 
             <ThemedText type="bodySm" themeColor="onSurfaceSecondary">
-              Pembayaran akan diproses melalui halaman aman Midtrans Sandbox. Status tagihan
-              diperbarui otomatis setelah webhook terverifikasi diterima server.
+              Pembayaran diproses melalui halaman checkout resmi Xendit. Status tagihan di aplikasi
+              diperbarui otomatis dari Firestore setelah webhook terverifikasi diterima server.
             </ThemedText>
 
             <View style={styles.actions}>
               <ActionButton
-                label={openingBrowser ? 'Membuka Midtrans...' : 'Buka Halaman Bayar Midtrans'}
+                label={openingBrowser ? 'Membuka Xendit...' : 'Buka Halaman Bayar Xendit'}
                 tone="primary"
-                disabled={openingBrowser || !checkoutData?.redirectUrl || invoice.status === 'paid'}
+                disabled={openingBrowser || !checkoutUrl || invoice.status === 'paid'}
                 onPress={handleOpenExternalBrowser}
               />
               <ActionButton
