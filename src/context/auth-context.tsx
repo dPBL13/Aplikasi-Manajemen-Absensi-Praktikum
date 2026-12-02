@@ -62,7 +62,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUserProfile(null);
   };
 
-  const role: UserRole | null = userProfile?.role ?? null;
+  const rawRole = userProfile?.role;
+  const role: UserRole | null =
+    rawRole === 'aslab' || rawRole === 'asprak' || rawRole === 'praktikan' ? rawRole : null;
 
   return (
     <AuthContext.Provider

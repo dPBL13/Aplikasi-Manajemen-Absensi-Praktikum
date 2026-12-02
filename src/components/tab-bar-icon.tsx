@@ -8,7 +8,8 @@ export type TabIconName =
   | 'permit'
   | 'lab'
   | 'history'
-  | 'map';
+  | 'map'
+  | 'fine';
 
 interface TabBarIconProps {
   name: TabIconName;
@@ -135,6 +136,23 @@ export function TabBarIcon({ name, color, size = 22, focused = false }: TabBarIc
             strokeWidth={strokeWidth}
           />
           <Circle cx="12" cy="9" r="2.5" stroke={strokeColor} strokeWidth={strokeWidth} />
+        </Svg>
+      );
+
+    case 'fine':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Rect
+            x="3"
+            y="5"
+            width="18"
+            height="14"
+            rx="2.5"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+          />
+          <Line x1="3" y1="10" x2="21" y2="10" stroke={strokeColor} strokeWidth={strokeWidth} />
+          <Line x1="7" y1="15" x2="12" y2="15" stroke={strokeColor} strokeWidth={strokeWidth} strokeLinecap="round" />
         </Svg>
       );
 

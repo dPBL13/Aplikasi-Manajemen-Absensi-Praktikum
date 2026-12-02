@@ -23,6 +23,11 @@ export function safeSessionRoute(sessionId?: string): string | null {
   return sessionId && SAFE_ID.test(sessionId) ? `/praktikan/session/${sessionId}` : null;
 }
 
+/** Rute detail/bayar tagihan denda praktikan, atau null bila id tidak aman. */
+export function safeInvoiceRoute(invoiceId?: string): string | null {
+  return invoiceId && SAFE_ID.test(invoiceId) ? `/praktikan/denda/pay/${invoiceId}` : null;
+}
+
 /** Memvalidasi apakah target rute aman dan sesuai dengan role user aktif. */
 export function isRouteAllowed(screen: string, role: UserRole | null): boolean {
   if (!screen || typeof screen !== 'string') return false;
@@ -50,7 +55,10 @@ export function handleNotificationRoute(
     return false;
   }
 
-  const fallback = role === 'praktikan' ? safeSessionRoute(payload.data?.sessionId) : null;
+  const fallback =
+    role === 'praktikan'
+      ? safeInvoiceRoute(payload.data?.invoiceId) ?? safeSessionRoute(payload.data?.sessionId)
+      : null;
 
   if (!isRouteAllowed(targetScreen, role)) {
     if (fallback) {

@@ -85,6 +85,12 @@ export function InAppToast({ payload, onPress, onDismiss }: InAppToastProps) {
         return 'JADWAL';
       case 'PERMIT_DECISION':
         return 'IZIN';
+      case 'FINE_CREATED':
+        return 'DENDA';
+      case 'PAYMENT_SUCCESS':
+        return 'LUNAS';
+      case 'PAYMENT_FAILED':
+        return 'GAGAL';
       default:
         return 'INFO';
     }

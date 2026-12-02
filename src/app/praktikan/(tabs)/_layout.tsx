@@ -89,6 +89,15 @@ export default function PraktikanTabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="denda-tab"
+        options={{
+          title: 'Denda',
+          tabBarIcon: ({ color, focused }) => (
+            <TabBarIcon name="fine" color={color} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="testAi"
         options={{
           href: null,
