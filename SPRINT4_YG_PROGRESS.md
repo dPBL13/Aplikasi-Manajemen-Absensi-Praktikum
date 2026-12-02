@@ -83,7 +83,7 @@
 3. **Daftarkan Webhook URL & Verification Token di Xendit Dashboard (`YG-04`):**
    - Dashboard: `https://dashboard.xendit.co/` (Test Mode) → **Settings → Developers → Webhooks**
    - Salin **Webhook Verification Token** ke env `XENDIT_CALLBACK_TOKEN` pada backend.
-   - Daftarkan URL `https://<domain-backend-anda>/api/xendit/webhook` pada event **Invoice Paid** (`PAID` / `SETTLED`) dan **Invoice Expired** (`EXPIRED`), serta aktifkan auto-retry.
+   - Daftarkan URL `https://<domain-backend-anda>/api/xendit/webhook` pada event **Invoice Paid** (`PAID` / `SETTLED`) dan **Invoice Expired** (`EXPIRED`), serta aktifkan auto-retry. *(https://victoria-drivers-supports-legacy.trycloudflare.com)
 4. **Publish Firestore Rules & Indexes (`YG-01`, `YG-02`, `YG-04`, `YG-06`):**
    - Dashboard: Firebase Console (`amap-ppk`) → **Build → Firestore Database → Rules & Indexes** (atau `npx firebase deploy --only firestore`).
 5. **Rebuild Development Build & Uji End-to-End di Perangkat Android (`YG-01`, `YG-05` s/d `YG-09`):**

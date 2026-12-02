@@ -14,7 +14,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_ASPRAK_SECRET_TOKEN": "ASPRAK2026"
+        "EXPO_PUBLIC_ASPRAK_SECRET_TOKEN": "ASPRAK2026",
+        "EXPO_PUBLIC_BACKEND_URL":"https://senator-hunk-jellied.ngrok-free.dev"
       }
     },
     "production": {
