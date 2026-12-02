@@ -68,7 +68,8 @@
       ],
       "@maplibre/maplibre-react-native",
       "@react-native-firebase/messaging",
-      "expo-image"
+      "expo-image",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": false,

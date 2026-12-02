@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '@/components/action-button';
 import {
@@ -13,9 +14,11 @@ import { Card } from '@/components/card';
 import { FeedbackBanner, type FeedbackMessage } from '@/components/feedback-banner';
 import { FormField } from '@/components/form-field';
 import { ScreenScroll } from '@/components/screen-scroll';
+import { SelectField } from '@/components/select-field';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useAppData } from '@/services';
 import {
   DEFAULT_FINE_AMOUNT_IDR,
   DEFAULT_GRACE_PERIOD_MINUTES,
@@ -93,11 +96,19 @@ function makeLocalId(prefix: string): string {
  */
 export default function BulkLabScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboardOffset = Platform.OS === 'ios' ? insets.top + 44 : 0;
+  const { classes } = useAppData();
   const [courseName, setCourseName] = useState('');
   const [csvText, setCsvText] = useState('');
   const [rows, setRows] = useState<StagingRowItem[]>([]);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const courseOptions = useMemo(() => {
+    const unique = Array.from(new Set(classes.map((c) => c.courseName.trim()).filter(Boolean)));
+    return unique.map((name) => ({ label: name, value: name }));
+  }, [classes]);
 
   const stageFromCsv = (rawCsv: string) => {
     const records = parseCsvRecords(rawCsv);
@@ -138,6 +149,23 @@ export default function BulkLabScreen() {
   const handleLoadSample = (sampleCsv: string) => {
     setCsvText(sampleCsv);
     stageFromCsv(sampleCsv);
+  };
+
+  const handleUploadCsv = (uploadedCsv: string, filename: string) => {
+    setCsvText(uploadedCsv);
+    const records = parseCsvRecords(uploadedCsv);
+    if (records.length === 0) {
+      setFeedback({
+        tone: 'error',
+        message: `File ${filename} kosong atau format header tidak sesuai.`,
+      });
+      return;
+    }
+    stageFromCsv(uploadedCsv);
+    setFeedback({
+      tone: 'success',
+      message: `File ${filename} (${records.length} baris) berhasil diunggah ke staging.`,
+    });
   };
 
   const handleAddSingleRow = () => {
@@ -213,120 +241,157 @@ export default function BulkLabScreen() {
   const acceptedCount = rows.filter((r) => r.decision === 'accept').length;
 
   return (
-    <ScreenScroll>
-      <View style={styles.heading}>
-        <ThemedText type="headlineLg" themeColor="text">
-          Bulk / Single Insert Laboratorium
-        </ThemedText>
-        <ThemedText type="bodyMd" themeColor="textSecondary">
-          Buat banyak laboratorium sekaligus untuk satu mata kuliah, atau tambahkan satu per satu lewat staging list.
-        </ThemedText>
-      </View>
+    <SafeAreaView style={styles.flex} edges={['bottom']}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={keyboardOffset}>
+        <ScreenScroll
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingTop: Spacing.three, paddingBottom: Math.max(48, insets.bottom + 32) },
+          ]}>
+          <View style={styles.heading}>
+            <ThemedText type="headlineLg" themeColor="text">
+              Bulk / Single Insert Laboratorium
+            </ThemedText>
+            <ThemedText type="bodyMd" themeColor="textSecondary">
+              Buat banyak laboratorium sekaligus untuk satu mata kuliah, atau tambahkan satu per satu lewat staging list.
+            </ThemedText>
+          </View>
 
-      {feedback ? <FeedbackBanner {...feedback} onDismiss={() => setFeedback(null)} /> : null}
+          {feedback ? <FeedbackBanner {...feedback} onDismiss={() => setFeedback(null)} /> : null}
 
-      <TemplateDownloadBar
-        kind="lab"
-        onLoadSample={handleLoadSample}
-        onFeedback={setFeedback}
-      />
-
-      <Card style={styles.card}>
-        <ThemedText type="titleMd" themeColor="onSurface">
-          1. Mata Kuliah & Sumber Data
-        </ThemedText>
-        <FormField
-          label="Mata Kuliah Pengampu *"
-          placeholder="Contoh: Praktikum Pemrograman Mobile"
-          value={courseName}
-          onChangeText={setCourseName}
-          hint="Seluruh laboratorium yang dibuat pada batch ini akan terhubung ke mata kuliah ini."
-        />
-
-        <View style={styles.csvGroup}>
-          <ThemedText type="labelSm" themeColor="onSurface">
-            Tempel Data CSV (opsional jika menggunakan Single Insert)
-          </ThemedText>
-          <TextInput
-            value={csvText}
-            onChangeText={setCsvText}
-            multiline
-            numberOfLines={5}
-            textAlignVertical="top"
-            placeholder="Tempel isi file CSV sesuai header template di atas..."
-            placeholderTextColor={theme.onSurfaceSecondary}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[
-              styles.csvInput,
-              {
-                backgroundColor: theme.surfaceAlt,
-                borderColor: theme.border,
-                color: theme.onSurface,
-              },
-            ]}
+          <TemplateDownloadBar
+            kind="lab"
+            onLoadSample={handleLoadSample}
+            onUploadCsv={handleUploadCsv}
+            onFeedback={setFeedback}
           />
-        </View>
 
-        <View style={styles.rowBtns}>
-          <ActionButton
-            label="Parse CSV ke Staging"
-            tone="secondary"
-            onPress={() => stageFromCsv(csvText)}
-            style={styles.flexBtn}
+          <Card style={styles.card}>
+            <ThemedText type="titleMd" themeColor="onSurface">
+              1. Mata Kuliah & Sumber Data
+            </ThemedText>
+            {courseOptions.length > 0 ? (
+              <SelectField
+                label="Pilih dari Mata Kuliah Terdaftar (opsional)"
+                value={courseOptions.some((o) => o.value === courseName) ? courseName : ''}
+                placeholder="Pilih mata kuliah dari data kelas"
+                options={courseOptions}
+                onSelect={setCourseName}
+                hint="Atau ketik nama mata kuliah baru di kolom bawah."
+              />
+            ) : null}
+            <FormField
+              label="Mata Kuliah Pengampu *"
+              placeholder="Contoh: Praktikum Pemrograman Mobile"
+              value={courseName}
+              onChangeText={setCourseName}
+              hint="Seluruh laboratorium yang dibuat pada batch ini akan terhubung ke mata kuliah ini."
+            />
+
+            <View style={styles.csvGroup}>
+              <ThemedText type="labelSm" themeColor="onSurface">
+                Tempel Data CSV (opsional jika menggunakan Single Insert)
+              </ThemedText>
+              <TextInput
+                value={csvText}
+                onChangeText={setCsvText}
+                multiline
+                numberOfLines={5}
+                textAlignVertical="top"
+                placeholder="Tempel isi file CSV sesuai header template di atas..."
+                placeholderTextColor={theme.onSurfaceSecondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[
+                  styles.csvInput,
+                  {
+                    backgroundColor: theme.surfaceAlt,
+                    borderColor: theme.border,
+                    color: theme.onSurface,
+                  },
+                ]}
+              />
+            </View>
+
+            <View style={styles.rowBtns}>
+              <ActionButton
+                label="Parse CSV ke Staging"
+                tone="secondary"
+                onPress={() => stageFromCsv(csvText)}
+                style={styles.flexBtn}
+              />
+              <ActionButton
+                label="+ Single Insert Baris"
+                tone="primary"
+                onPress={handleAddSingleRow}
+                style={styles.flexBtn}
+              />
+            </View>
+          </Card>
+
+          <BulkStagingList
+            rows={rows}
+            columns={LAB_COLUMNS}
+            validateRow={validateLabStagingRow}
+            onChangeRows={setRows}
           />
-          <ActionButton
-            label="+ Single Insert Baris"
-            tone="primary"
-            onPress={handleAddSingleRow}
-            style={styles.flexBtn}
-          />
-        </View>
-      </Card>
 
-      <BulkStagingList
-        rows={rows}
-        columns={LAB_COLUMNS}
-        validateRow={validateLabStagingRow}
-        onChangeRows={setRows}
-      />
-
-      {rows.length > 0 ? (
-        <ActionButton
-          label={busy ? 'Menyimpan...' : `Simpan ${acceptedCount} Laboratorium Disetujui`}
-          disabled={busy || acceptedCount === 0}
-          onPress={() => void handleCommit()}
-        />
-      ) : null}
-    </ScreenScroll>
+          {rows.length > 0 ? (
+            <ActionButton
+              label={busy ? 'Menyimpan...' : `Simpan ${acceptedCount} Laboratorium Disetujui`}
+              disabled={busy || acceptedCount === 0}
+              onPress={() => void handleCommit()}
+              style={styles.commitBtn}
+            />
+          ) : null}
+        </ScreenScroll>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    gap: 0,
+  },
   heading: {
-    gap: Spacing.one,
+    gap: 6,
+    marginBottom: 16,
   },
   card: {
-    gap: Spacing.two,
+    gap: 16,
+    marginBottom: 16,
   },
   csvGroup: {
-    gap: Spacing.one,
+    gap: 6,
   },
   csvInput: {
     minHeight: 110,
     borderWidth: 1,
     borderRadius: Radius.md,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.two,
+    paddingVertical: 12,
     fontSize: 13,
   },
   rowBtns: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: 12,
   },
   flexBtn: {
     flex: 1,
-    minWidth: 140,
+    minHeight: 48,
+    paddingVertical: 12,
+  },
+  commitBtn: {
+    minHeight: 48,
+    paddingVertical: 12,
+    marginTop: 4,
   },
 });

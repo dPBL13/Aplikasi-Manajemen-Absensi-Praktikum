@@ -16,6 +16,20 @@ import {
   splitCsvLine,
 } from '@/utils/bulk-template-generator';
 
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: jest.fn(),
+}));
+
+jest.mock('expo-file-system', () => ({
+  File: jest.fn(),
+  Paths: { cache: 'file:///cache' },
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => false),
+  shareAsync: jest.fn(),
+}));
+
 jest.mock('@react-native-firebase/auth', () => ({
   onAuthStateChanged: jest.fn(() => () => {}),
 }));

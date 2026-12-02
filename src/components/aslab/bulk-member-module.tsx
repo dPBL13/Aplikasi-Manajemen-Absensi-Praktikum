@@ -16,6 +16,7 @@ import { SelectField } from '@/components/select-field';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { dataService, useAppData } from '@/services';
 import {
   labRosterService,
   validateMemberRow,
@@ -60,9 +61,11 @@ interface BulkMemberModuleProps {
 export function BulkMemberModule({ role }: BulkMemberModuleProps) {
   const theme = useTheme();
   const labs = useLaboratories();
+  const { classes } = useAppData();
 
   const roleLabel = role === 'praktikan' ? 'Praktikan' : 'Asprak';
   const [selectedLabId, setSelectedLabId] = useState<string>(labs[0]?.id ?? '');
+  const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [csvText, setCsvText] = useState('');
   const [rows, setRows] = useState<StagingRowItem[]>([]);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -75,6 +78,17 @@ export function BulkMemberModule({ role }: BulkMemberModuleProps) {
         value: lab.id,
       })),
     [labs],
+  );
+
+  const classOptions = useMemo(
+    () => [
+      { label: 'Tidak sinkron ke kelas (hanya daftar lab)', value: '' },
+      ...classes.map((c) => ({
+        label: `${c.code} — ${c.courseName} (${c.classGroup})`,
+        value: c.id,
+      })),
+    ],
+    [classes],
   );
 
   const effectiveLabId = selectedLabId || labs[0]?.id || '';
@@ -113,6 +127,23 @@ export function BulkMemberModule({ role }: BulkMemberModuleProps) {
   const handleLoadSample = (sampleCsv: string) => {
     setCsvText(sampleCsv);
     stageFromCsv(sampleCsv);
+  };
+
+  const handleUploadCsv = (uploadedCsv: string, filename: string) => {
+    setCsvText(uploadedCsv);
+    const records = parseCsvRecords(uploadedCsv);
+    if (records.length === 0) {
+      setFeedback({
+        tone: 'error',
+        message: `File ${filename} kosong atau format header tidak sesuai.`,
+      });
+      return;
+    }
+    stageFromCsv(uploadedCsv);
+    setFeedback({
+      tone: 'success',
+      message: `File ${filename} (${records.length} baris) berhasil diunggah ke staging.`,
+    });
   };
 
   const handleAddSingleRow = () => {
@@ -165,16 +196,39 @@ export function BulkMemberModule({ role }: BulkMemberModuleProps) {
     setBusy(true);
     const payload = accepted.map((r) => toMemberRowInput(r.values));
     const res = await labRosterService.bulkInsertMembers(effectiveLabId, role, payload);
-    setBusy(false);
 
     if (!res.ok) {
+      setBusy(false);
       setFeedback({ tone: 'error', message: res.reason });
       return;
     }
 
+    let syncedClassCount = 0;
+    if (role === 'praktikan' && selectedClassId) {
+      const targetClass = classes.find((c) => c.id === selectedClassId);
+      const existingClassNims = new Set(
+        (targetClass?.participants ?? []).map((p) => p.nim.trim().toLowerCase()),
+      );
+      for (const item of payload) {
+        if (existingClassNims.has(item.nim.trim().toLowerCase())) continue;
+        const addRes = await dataService.addParticipant(selectedClassId, {
+          name: item.name,
+          nim: item.nim,
+        });
+        if (addRes.ok) {
+          existingClassNims.add(item.nim.trim().toLowerCase());
+          syncedClassCount += 1;
+        }
+      }
+    }
+    setBusy(false);
+
+    const syncNote =
+      syncedClassCount > 0 ? ` (${syncedClassCount} disinkronkan ke kelas & sesi presensi)` : '';
+
     setFeedback({
       tone: 'success',
-      message: `${res.insertedCount ?? payload.length} ${roleLabel} berhasil dimasukkan ke laboratorium tujuan.`,
+      message: `${res.insertedCount ?? payload.length} ${roleLabel} berhasil dimasukkan ke laboratorium tujuan${syncNote}.`,
     });
     setRows((prev) => prev.filter((r) => r.decision !== 'accept'));
     setTimeout(() => router.back(), 500);
@@ -198,6 +252,7 @@ export function BulkMemberModule({ role }: BulkMemberModuleProps) {
       <TemplateDownloadBar
         kind={role}
         onLoadSample={handleLoadSample}
+        onUploadCsv={handleUploadCsv}
         onFeedback={setFeedback}
       />
 
@@ -213,6 +268,16 @@ export function BulkMemberModule({ role }: BulkMemberModuleProps) {
           onSelect={setSelectedLabId}
           hint="Seluruh baris yang disetujui akan didaftarkan ke laboratorium ini."
         />
+        {role === 'praktikan' ? (
+          <SelectField
+            label="Kelas Praktikum Tujuan (Sinkron ke Presensi)"
+            value={selectedClassId}
+            placeholder="Pilih kelas praktikum (opsional)"
+            options={classOptions}
+            onSelect={setSelectedClassId}
+            hint="Jika dipilih, praktikan juga otomatis terdaftar di kelas & sesi presensi Asprak."
+          />
+        ) : null}
 
         <View style={styles.csvGroup}>
           <ThemedText type="labelSm" themeColor="onSurface">

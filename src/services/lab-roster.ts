@@ -224,7 +224,11 @@ export const labRosterService = {
         }
         await batch.commit();
       } catch (error) {
-        console.warn('[lab-roster] Batch Firestore gagal, menyimpan ke cache lokal:', error);
+        console.warn('[lab-roster] Batch Firestore gagal:', error);
+        return {
+          ok: false,
+          reason: 'Gagal menyimpan data anggota ke database Firestore. Periksa koneksi atau izin akun.',
+        };
       }
     }
 

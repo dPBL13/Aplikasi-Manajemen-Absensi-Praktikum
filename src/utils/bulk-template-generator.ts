@@ -127,7 +127,7 @@ export function parseCsvRecords(csvText: string): Record<string, string>[] {
   return rows;
 }
 
-/** Mengunduh template di web atau membagikan CSV lewat Share sheet bawaan OS di mobile. */
+/** Mengunduh file .csv di web atau mengekspor file .csv asli lewat Sharing sheet di mobile. */
 export async function downloadOrShareTemplate(
   kind: BulkTemplateKind,
 ): Promise<{ ok: true; message: string } | { ok: false; reason: string }> {
@@ -144,21 +144,94 @@ export async function downloadOrShareTemplate(
       anchor.click();
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
-      return { ok: true, message: `Template ${spec.filename} berhasil diunduh.` };
+      return { ok: true, message: `File ${spec.filename} berhasil diunduh.` };
     }
 
-    await Share.share({
-      title: spec.filename,
-      message: spec.sampleCsv,
-    });
-    return {
-      ok: true,
-      message: `Template ${spec.filename} siap disimpan atau dibagikan.`,
-    };
+    try {
+      const { File, Paths } = await import('expo-file-system');
+      const Sharing = await import('expo-sharing');
+      const file = new File(Paths.cache, spec.filename);
+      file.create({ overwrite: true });
+      file.write(spec.sampleCsv);
+
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(file.uri, {
+          mimeType: 'text/csv',
+          dialogTitle: spec.title,
+          UTI: 'public.comma-separated-values-text',
+        });
+      } else {
+        await Share.share({
+          title: spec.filename,
+          url: file.uri,
+        });
+      }
+
+      return {
+        ok: true,
+        message: `File ${spec.filename} siap disimpan atau dibuka.`,
+      };
+    } catch {
+      // Fallback jika native module expo-file-system / expo-sharing belum ada di dev-build saat ini
+      await Share.share({
+        title: spec.filename,
+        message: spec.sampleCsv,
+      });
+      return {
+        ok: true,
+        message: `Template ${spec.filename} dibagikan (rebuild dev-build untuk ekspor file .csv langsung).`,
+      };
+    }
   } catch {
     return {
       ok: false,
-      reason: 'Gagal mengekspor template CSV. Silakan salin contoh format secara manual.',
+      reason: 'Gagal mengekspor file template CSV.',
     };
+  }
+}
+
+export type PickCsvResult =
+  | { ok: true; filename: string; content: string }
+  | { ok: false; canceled?: boolean; reason?: string };
+
+/** Memilih file .csv dari perangkat/browser dan membaca isinya sebagai teks. */
+export async function pickCsvFile(): Promise<PickCsvResult> {
+  try {
+    const DocumentPicker = await import('expo-document-picker');
+    const res = await DocumentPicker.getDocumentAsync({
+      type: ['text/csv', 'text/comma-separated-values', 'application/csv', 'text/plain', '*/*'],
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+
+    if (res.canceled || !res.assets || res.assets.length === 0) {
+      return { ok: false, canceled: true };
+    }
+
+    const asset = res.assets[0];
+    let content = '';
+    if (Platform.OS === 'web' && asset.file) {
+      content = await asset.file.text();
+    } else {
+      const { File } = await import('expo-file-system');
+      const pickedFile = new File(asset.uri);
+      content = await pickedFile.text();
+    }
+
+    if (!content.trim()) {
+      return { ok: false, reason: `File ${asset.name} kosong.` };
+    }
+
+    return { ok: true, filename: asset.name, content };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('Cannot find native module')) {
+      return {
+        ok: false,
+        reason:
+          'Modul native Upload File belum ada di APK dev-build ini. Silakan rebuild APK (npx expo run:android) atau tempel CSV di kotak teks.',
+      };
+    }
+    return { ok: false, reason: 'Gagal membaca file CSV yang dipilih.' };
   }
 }

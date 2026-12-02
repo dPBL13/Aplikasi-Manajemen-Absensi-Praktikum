@@ -1,40 +1,63 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ActionButton } from '@/components/action-button';
 import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   downloadOrShareTemplate,
   getTemplateSpec,
+  pickCsvFile,
   type BulkTemplateKind,
 } from '@/utils/bulk-template-generator';
 
 interface TemplateDownloadBarProps {
   kind: BulkTemplateKind;
   onLoadSample: (csvText: string) => void;
+  onUploadCsv?: (csvText: string, filename: string) => void;
   onFeedback: (result: { tone: 'success' | 'error'; message: string }) => void;
 }
 
 /**
- * Komponen bar unduhan template CSV (LL-03, SRS-03).
- * Menyediakan unduhan/share template sesuai jenis modul bulk insert.
+ * Komponen bar unduhan & upload template CSV (LL-03, SRS-03).
+ * Menyediakan unduhan file .csv asli, upload file .csv dari perangkat, dan muat contoh.
  */
 export function TemplateDownloadBar({
   kind,
   onLoadSample,
+  onUploadCsv,
   onFeedback,
 }: TemplateDownloadBarProps) {
   const theme = useTheme();
   const spec = getTemplateSpec(kind);
+  const [busy, setBusy] = useState(false);
 
   const handleDownload = async () => {
+    setBusy(true);
     const res = await downloadOrShareTemplate(kind);
+    setBusy(false);
     if (res.ok) {
       onFeedback({ tone: 'success', message: res.message });
     } else {
       onFeedback({ tone: 'error', message: res.reason });
+    }
+  };
+
+  const handleUpload = async () => {
+    setBusy(true);
+    const res = await pickCsvFile();
+    setBusy(false);
+    if (!res.ok) {
+      if (!res.canceled && res.reason) {
+        onFeedback({ tone: 'error', message: res.reason });
+      }
+      return;
+    }
+    if (onUploadCsv) {
+      onUploadCsv(res.content, res.filename);
+    } else {
+      onLoadSample(res.content);
     }
   };
 
@@ -54,22 +77,33 @@ export function TemplateDownloadBar({
 
       <View style={[styles.headerBox, { backgroundColor: theme.surfaceAlt, borderColor: theme.border }]}>
         <ThemedText type="monoSm" themeColor="onSurfaceAlt">
-          {spec.headers.join(', ')}
+          Kolom: {spec.headers.join(', ')}
         </ThemedText>
       </View>
 
-      <View style={styles.actions}>
+      <View style={styles.actionsContainer}>
+        <View style={styles.actionsRow}>
+          <ActionButton
+            label="Unduh File .CSV"
+            tone="secondary"
+            disabled={busy}
+            onPress={() => void handleDownload()}
+            style={styles.rowBtn}
+          />
+          <ActionButton
+            label="Upload File .CSV"
+            tone="primary"
+            disabled={busy}
+            onPress={() => void handleUpload()}
+            style={styles.rowBtn}
+          />
+        </View>
         <ActionButton
-          label="Unduh Template CSV"
+          label="Muat Contoh"
           tone="secondary"
-          onPress={() => void handleDownload()}
-          style={styles.flexBtn}
-        />
-        <ActionButton
-          label="Muat Contoh CSV"
-          tone="primary"
+          disabled={busy}
           onPress={() => onLoadSample(spec.sampleCsv)}
-          style={styles.flexBtn}
+          style={styles.fullBtn}
         />
       </View>
     </Card>
@@ -78,23 +112,32 @@ export function TemplateDownloadBar({
 
 const styles = StyleSheet.create({
   card: {
-    gap: Spacing.two,
+    gap: 12,
+    marginBottom: 16,
   },
   header: {
-    gap: Spacing.one,
+    gap: 6,
   },
   headerBox: {
-    padding: Spacing.two,
+    padding: 12,
     borderRadius: 8,
     borderWidth: 1,
   },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
+  actionsContainer: {
+    gap: 12,
   },
-  flexBtn: {
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  rowBtn: {
     flex: 1,
-    minWidth: 140,
+    minHeight: 48,
+    paddingVertical: 12,
+  },
+  fullBtn: {
+    width: '100%',
+    minHeight: 48,
+    paddingVertical: 12,
   },
 });

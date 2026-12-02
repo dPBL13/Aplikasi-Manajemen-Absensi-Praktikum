@@ -4,8 +4,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
-import { fineSummaryStub } from '@/data/seed-fine-finance';
 import { useTheme } from '@/hooks/use-theme';
+import { subscribeFineInvoices } from '@/services/billing';
+import { fineSummaryProvider } from '@/services/fine-summary';
 import type { FineFinancePeriod, FineSummary } from '@/types/domain';
 
 const PERIODS: { key: FineFinancePeriod; label: string }[] = [
@@ -20,7 +21,7 @@ function formatRupiah(amount: number): string {
 
 /**
  * Widget Riwayat Keuangan Denda Dashboard Aslab (LL-08, SRS-09).
- * Menggunakan kontrak `FineSummaryProvider` (saat ini lewat `fineSummaryStub`).
+ * Terintegrasi langsung ke koleksi Firestore `fines` melalui `fineSummaryProvider`.
  */
 export function FineFinanceCard() {
   const theme = useTheme();
@@ -29,11 +30,16 @@ export function FineFinanceCard() {
 
   useEffect(() => {
     let active = true;
-    void fineSummaryStub.getLabFineHistory(period).then((res) => {
-      if (active) setSummary(res);
-    });
+    const refresh = () => {
+      void fineSummaryProvider.getLabFineHistory(period).then((res) => {
+        if (active) setSummary(res);
+      });
+    };
+    refresh();
+    const unsub = subscribeFineInvoices(refresh);
     return () => {
       active = false;
+      unsub();
     };
   }, [period]);
 
