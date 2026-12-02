@@ -23,6 +23,7 @@ Backend Node.js untuk SIPRAK Informatika Undip (pengganti Firebase Cloud Functio
    - Event **Invoice Paid** (`PAID` / `SETTLED`): `https://<domain-backend-anda>/api/xendit/webhook`
    - Event **Invoice Expired** (`EXPIRED`): `https://<domain-backend-anda>/api/xendit/webhook`
    - Aktifkan opsi **Auto-retry** jika tersedia.
+   - *(https://victoria-drivers-supports-legacy.trycloudflare.com)
 5. Salin `notifier/.env.example` menjadi `notifier/.env` (atau atur di dashboard hosting):
    - `XENDIT_SECRET_KEY=xnd_development_...`
    - `XENDIT_CALLBACK_TOKEN=...`

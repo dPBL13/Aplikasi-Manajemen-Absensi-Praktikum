@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 const http = require('http');
 
 const { ensureFirebaseAdmin } = require('./firebase-admin');
