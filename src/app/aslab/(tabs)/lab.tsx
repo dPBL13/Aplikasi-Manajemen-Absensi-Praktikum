@@ -163,15 +163,19 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   gridBtn: {
-    minWidth: '47%',
-    flex: 1,
+    flexBasis: '48%',
+    flexGrow: 1,
+    minHeight: 44,
   },
   searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: Radius.md,
     borderWidth: 1,
     paddingHorizontal: Spacing.md,
   },
   searchInput: {
+    flex: 1,
     minHeight: 44,
     fontSize: 14,
   },
